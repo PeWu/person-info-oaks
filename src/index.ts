@@ -1,0 +1,178 @@
+/**
+ * Entry point for the `person-info-oaks` OAKS v1 visualization plugin.
+ *
+ * Fetches the active person's immediate Hub neighborhood and portraits,
+ * renders the biographical profile view, and wires interactive navigation
+ * and printable HTML export to the OAKS plugin lifecycle.
+ */
+
+import {
+  createPlugin,
+  type ExportFormat,
+  type HubData,
+  type InitPayload,
+  type OaksPluginContext,
+  type SettingsValues,
+} from '@oaksjs/plugin';
+import { buildSettingsSchema, DEFAULT_SETTINGS } from './i18n.js';
+import { renderProfileHtml } from './render.js';
+
+// ---------------------------------------------------------------------------
+// Plugin Runtime State
+// ---------------------------------------------------------------------------
+
+let ctxRef: OaksPluginContext<'hub'> | null = null;
+let locale = 'en';
+let rootPersonId: string | null = null;
+let selectedPersonId: string | null = null;
+let settings: SettingsValues = { ...DEFAULT_SETTINGS };
+let hubData: HubData = { people: [], families: [] };
+/** Maps OAKS `mediaId` -> resolved portrait object URL (`maxWidth: 480`). */
+const mediaUrls = new Map<string, string>();
+
+// ---------------------------------------------------------------------------
+// Data Loading & View Mounting
+// ---------------------------------------------------------------------------
+
+/** Returns the person currently displayed: the selected person, falling back to the root person. */
+function activePersonId(): string | null {
+  return selectedPersonId ?? rootPersonId;
+}
+
+/** Fetches the active person and their immediate family (`depth: 1`) plus portrait thumbnails. */
+async function fetchPersonNeighborhood(ctx: OaksPluginContext<'hub'>) {
+  const pid = activePersonId();
+  if (!pid) {
+    hubData = { people: [], families: [] };
+    return;
+  }
+  const res = await ctx.getPeople({
+    ids: [pid],
+    depth: 1,
+    includeParents: true,
+    includeSpouses: true,
+    includeChildren: true,
+    includeSiblings: true,
+  });
+  hubData = res.data;
+
+  const target = hubData.people.find((p) => p.id === pid);
+  if (target) {
+    for (const mid of target.mediaIds) {
+      if (!mediaUrls.has(mid)) {
+        try {
+          const url = await ctx.getMediaObjectUrl(mid, { maxWidth: 480 });
+          mediaUrls.set(mid, url);
+        } catch {
+          // media not available
+        }
+      }
+    }
+  }
+}
+
+/** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
+function mountView() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  app.style.cssText = 'width:100%;height:100%;overflow-y:auto;background:#ffffff;';
+  app.innerHTML = renderProfileHtml({
+    hubData,
+    mediaUrls,
+    activePersonId: activePersonId(),
+    rootPersonId,
+    locale,
+    settings,
+    forPrint: false,
+  });
+
+  const pid = activePersonId();
+  const rootBtn = app.querySelector<HTMLButtonElement>('#btn-set-root');
+  if (rootBtn && pid) {
+    rootBtn.onclick = () => ctxRef?.setRootPerson(pid);
+  }
+
+  for (const btn of Array.from(app.querySelectorAll<HTMLButtonElement>('.family-link'))) {
+    const targetId = btn.dataset.personId!;
+    btn.onclick = async () => {
+      selectedPersonId = targetId;
+      ctxRef?.selectPerson(targetId);
+      if (ctxRef) {
+        await fetchPersonNeighborhood(ctxRef);
+        mountView();
+      }
+    };
+  }
+
+  for (const btn of Array.from(app.querySelectorAll<HTMLButtonElement>('.ext-link-btn'))) {
+    const url = btn.dataset.url!;
+    btn.onclick = () => {
+      if (pid) void ctxRef?.openPersonLink(pid, url);
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OAKS v1 Plugin Lifecycle Registration
+// ---------------------------------------------------------------------------
+
+createPlugin<'hub'>({
+  /** Initializes plugin state from the host shell, fetches the initial profile, and renders it. */
+  async onInit(init: InitPayload, ctx) {
+    ctxRef = ctx;
+    locale = init.locale;
+    rootPersonId = init.rootPersonId;
+    selectedPersonId = init.selectedPersonId ?? init.rootPersonId;
+    settings = { ...settings, ...init.settings };
+    await fetchPersonNeighborhood(ctx);
+    mountView();
+    return {
+      settingsSchema: buildSettingsSchema(locale),
+      supportedExports: ['print-html'] satisfies ExportFormat[],
+    };
+  },
+  /** Refreshes the displayed profile when the host shell changes the root person. */
+  async onRootPersonChange(personId, ctx) {
+    rootPersonId = personId;
+    if (!selectedPersonId) selectedPersonId = personId;
+    await fetchPersonNeighborhood(ctx);
+    mountView();
+  },
+  /** Fetches and displays the newly selected person's biographical profile. */
+  async onSelectedPersonChange(personId, ctx) {
+    selectedPersonId = personId;
+    await fetchPersonNeighborhood(ctx);
+    mountView();
+  },
+  /** Applies updated display settings and re-renders the current profile. */
+  onSettingsChange(next) {
+    settings = { ...settings, ...next };
+    mountView();
+  },
+  /** Updates the active locale, refreshes the settings schema, and re-renders localized labels. */
+  onLocaleChange(nextLocale, ctx) {
+    locale = nextLocale;
+    ctx.setSettingsSchema(buildSettingsSchema(locale));
+    mountView();
+  },
+  /** Exports a clean printable HTML document for the currently displayed person. */
+  async onExport(format) {
+    if (format === 'print-html') {
+      const body = renderProfileHtml({
+        hubData,
+        mediaUrls,
+        activePersonId: activePersonId(),
+        rootPersonId,
+        locale,
+        settings,
+        forPrint: true,
+      });
+      return {
+        mimeType: 'text/html',
+        data: `<!DOCTYPE html><html><head><title>Person Profile</title><style>body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
+        filename: 'person-profile.html',
+      };
+    }
+    throw new Error(`Unsupported export format: ${format}`);
+  },
+});

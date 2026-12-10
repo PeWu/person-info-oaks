@@ -1,0 +1,14 @@
+{
+  "id": "person-info-oaks",
+  "title": "Person Info Page",
+  "description": "Full-pane biographical profile page modeled on Topola Viewer's details panel: portraits, immediate family navigation, chronological events, notes, sources, and validated external links.",
+  "author": "Przemek Wiech",
+  "homepageUrl": "https://github.com/PeWu/person-info-oaks",
+  "protocolVersion": "1",
+  "networkAccess": [],
+  "supportedFormats": ["hub"],
+  "capabilities": {
+    "queries": ["getPeople"],
+    "requiresCompleteDataset": false
+  }
+}
