@@ -29,6 +29,8 @@ let settings: SettingsValues = { ...DEFAULT_SETTINGS };
 let hubData: HubData = { people: [], families: [] };
 /** Maps OAKS `mediaId` -> resolved portrait object URL (`maxWidth: 480`). */
 const mediaUrls = new Map<string, string>();
+/** Tracks already-attempted media IDs so missing portraits are not retried on every render. */
+const attemptedMediaIds = new Set<string>();
 
 // ---------------------------------------------------------------------------
 // Data Loading & View Mounting
@@ -39,7 +41,7 @@ function activePersonId(): string | null {
   return selectedPersonId ?? rootPersonId;
 }
 
-/** Fetches the active person and their immediate family (`depth: 1`) plus portrait thumbnails. */
+/** Fetches the active person and their immediate family (`depth: 1`). */
 async function fetchPersonNeighborhood(ctx: OaksPluginContext<'hub'>) {
   const pid = activePersonId();
   if (!pid) {
@@ -55,20 +57,35 @@ async function fetchPersonNeighborhood(ctx: OaksPluginContext<'hub'>) {
     includeSiblings: true,
   });
   hubData = res.data;
+}
 
+/** Fetches portrait media for the active person in the background and re-renders if any load. */
+function scheduleBackgroundMedia(ctx: OaksPluginContext<'hub'>) {
+  const pid = activePersonId();
+  if (!pid) return;
   const target = hubData.people.find((p) => p.id === pid);
-  if (target) {
-    for (const mid of target.mediaIds) {
-      if (!mediaUrls.has(mid)) {
-        try {
-          const url = await ctx.getMediaObjectUrl(mid, { maxWidth: 480 });
-          mediaUrls.set(mid, url);
-        } catch {
-          // media not available
-        }
+  if (!target) return;
+  const pending = target.mediaIds.filter(
+    (mid) => !mediaUrls.has(mid) && !attemptedMediaIds.has(mid),
+  );
+  if (pending.length === 0) return;
+
+  void Promise.all(
+    pending.map(async (mid) => {
+      attemptedMediaIds.add(mid);
+      try {
+        const url = await ctx.getMediaObjectUrl(mid, { maxWidth: 480 });
+        mediaUrls.set(mid, url);
+        return true;
+      } catch {
+        return false;
       }
+    }),
+  ).then((results) => {
+    if (results.some(Boolean) && activePersonId() === pid) {
+      mountView();
     }
-  }
+  });
 }
 
 /** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
@@ -100,6 +117,7 @@ function mountView() {
       if (ctxRef) {
         await fetchPersonNeighborhood(ctxRef);
         mountView();
+        scheduleBackgroundMedia(ctxRef);
       }
     };
   }
@@ -126,6 +144,7 @@ createPlugin<'hub'>({
     settings = { ...settings, ...init.settings };
     await fetchPersonNeighborhood(ctx);
     mountView();
+    scheduleBackgroundMedia(ctx);
     return {
       settingsSchema: buildSettingsSchema(locale),
       supportedExports: ['print-html'] satisfies ExportFormat[],
@@ -137,12 +156,14 @@ createPlugin<'hub'>({
     if (!selectedPersonId) selectedPersonId = personId;
     await fetchPersonNeighborhood(ctx);
     mountView();
+    scheduleBackgroundMedia(ctx);
   },
   /** Fetches and displays the newly selected person's biographical profile. */
   async onSelectedPersonChange(personId, ctx) {
     selectedPersonId = personId;
     await fetchPersonNeighborhood(ctx);
     mountView();
+    scheduleBackgroundMedia(ctx);
   },
   /** Applies updated display settings and re-renders the current profile. */
   onSettingsChange(next) {
