@@ -2,6 +2,12 @@
   "id": "person-info-oaks",
   "title": "Person Info Page",
   "description": "Full-pane biographical profile page modeled on Topola Viewer's details panel: portraits, immediate family navigation, chronological events, notes, sources, and validated external links.",
+  "locales": {
+    "pl": {
+      "title": "Strona informacji o osobie",
+      "description": "Pełnoekranowy profil biograficzny wzorowany na panelu szczegółów Topola Viewer: portrety, nawigacja po najbliższej rodzinie, chronologiczne wydarzenia, notatki, źródła i zweryfikowane linki zewnętrzne."
+    }
+  },
   "author": "Przemek Wiech",
   "homepageUrl": "https://github.com/PeWu/person-info-oaks",
   "protocolVersion": "1",
