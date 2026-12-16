@@ -71,7 +71,7 @@ export const I18N = {
     sources: 'Źródła i cytowania',
     links: 'Linki zewnętrzne',
     idLabel: 'Identyfikator',
-    setRoot: 'Ustaw jako korzeń',
+    setRoot: 'Pokaż drzewo dla tej osoby',
     empty: 'Wybierz osobę, aby zobaczyć jej szczegółowy profil.',
     unknownName: 'N.N.',
     sexM: 'Mężczyzna',
