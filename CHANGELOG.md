@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-16
+
+- Add Polish (`pl`) title and description to `manifest.locales`
+- Update Polish `setRoot` label to "Pokaż drzewo dla tej osoby"
+
 ## [0.1.1] - 2026-12-13
 
 - Load portrait media asynchronously in the background after initial profile render so switching visualizations is not blocked on portrait fetches
