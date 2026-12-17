@@ -170,12 +170,26 @@ export function renderProfileHtml({
         .filter((t): t is string => Boolean(t))
     : [];
 
+  const familyGroupsHtml = [
+    renderFamilyGroup(s.parents, family.parents, s, forPrint),
+    renderFamilyGroup(s.spouses, family.spouses, s, forPrint),
+    renderFamilyGroup(s.children, family.children, s, forPrint),
+    renderFamilyGroup(s.siblings, family.siblings, s, forPrint),
+  ]
+    .filter(Boolean)
+    .join('');
+
   return `<article style="max-width:780px;margin:0 auto;padding:24px 28px 40px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.5;">
     <header style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid #e2e8f0;">
       ${portraitsHtml ? `<div style="display:flex;gap:8px;">${portraitsHtml}</div>` : ''}
       <div style="flex:1;min-width:220px;">
         <h1 style="margin:0;font-size:26px;font-weight:700;line-height:1.2;">${escapeHtml(person.primaryName.full || s.unknownName)}</h1>
-        ${(person.alternateNames ?? []).map((an) => `<div style="font-size:14px;color:#64748b;margin-top:2px;">${escapeHtml(an.full)}${an.type ? ` (${escapeHtml(an.type)})` : ''}</div>`).join('')}
+        ${(person.alternateNames ?? [])
+          .map((an) => {
+            const typeLabel = an.type ? (s.altNameTypes[an.type.toLowerCase()] ?? an.type) : '';
+            return `<div style="font-size:14px;color:#64748b;margin-top:2px;">${escapeHtml(an.full)}${typeLabel ? ` (${escapeHtml(typeLabel)})` : ''}</div>`;
+          })
+          .join('')}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;">
           <span style="font-size:12px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#334155;">${escapeHtml(sexText)}</span>
           ${Boolean(settings.showIds ?? true) ? `<span style="font-size:12px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#475569;font-family:monospace;">${escapeHtml(s.idLabel)}: ${escapeHtml(person.id)}</span>` : ''}
@@ -184,13 +198,14 @@ export function renderProfileHtml({
       </div>
     </header>
 
-    <section style="margin-top:20px;">
-      <h2 style="font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#475569;margin:0 0 10px;">${escapeHtml(s.immediateFamily)}</h2>
-      ${renderFamilyGroup(s.parents, family.parents, s, forPrint)}
-      ${renderFamilyGroup(s.spouses, family.spouses, s, forPrint)}
-      ${renderFamilyGroup(s.children, family.children, s, forPrint)}
-      ${renderFamilyGroup(s.siblings, family.siblings, s, forPrint)}
-    </section>
+    ${
+      familyGroupsHtml
+        ? `<section style="margin-top:20px;">
+            <h2 style="font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#475569;margin:0 0 10px;">${escapeHtml(s.immediateFamily)}</h2>
+            ${familyGroupsHtml}
+          </section>`
+        : ''
+    }
 
     ${
       eventsHtml
