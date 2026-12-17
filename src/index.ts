@@ -14,7 +14,8 @@ import {
   type OaksPluginContext,
   type SettingsValues,
 } from '@oaksjs/plugin';
-import { buildSettingsSchema, DEFAULT_SETTINGS } from './i18n.js';
+import { escapeHtml } from './format.js';
+import { buildSettingsSchema, DEFAULT_SETTINGS, tr } from './i18n.js';
 import { renderProfileHtml } from './render.js';
 
 // ---------------------------------------------------------------------------
@@ -179,18 +180,24 @@ createPlugin<'hub'>({
   /** Exports a clean printable HTML document for the currently displayed person. */
   async onExport(format) {
     if (format === 'print-html') {
+      const pid = activePersonId();
       const body = renderProfileHtml({
         hubData,
         mediaUrls,
-        activePersonId: activePersonId(),
+        activePersonId: pid,
         rootPersonId,
         locale,
         settings,
         forPrint: true,
       });
+      const lang = locale.startsWith('pl') ? 'pl' : 'en';
+      const person = pid ? hubData.people.find((p) => p.id === pid) : undefined;
+      const personName = person?.primaryName.full?.trim();
+      const s = tr(locale);
+      const title = personName ? `${personName} — ${s.printTitle}` : s.printTitle;
       return {
         mimeType: 'text/html',
-        data: `<!DOCTYPE html><html><head><title>Person Profile</title><style>body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
+        data: `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
         filename: 'person-profile.html',
       };
     }

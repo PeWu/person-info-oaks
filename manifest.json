@@ -1,11 +1,11 @@
 {
   "id": "person-info-oaks",
   "title": "Person Info Page",
-  "description": "Full-pane biographical profile page modeled on Topola Viewer's details panel: portraits, immediate family navigation, chronological events, notes, sources, and validated external links.",
+  "description": "Full-pane biographical profile with portraits, immediate family links, chronological life events, notes, source citations, and external links.",
   "locales": {
     "pl": {
       "title": "Dane osoby",
-      "description": "Pełnoekranowy profil biograficzny: portrety, nawigacja po najbliższej rodzinie, chronologiczne wydarzenia, notatki, źródła i zweryfikowane linki zewnętrzne."
+      "description": "Szczegółowy profil biograficzny: portrety, nawigacja po najbliższej rodzinie, chronologiczne wydarzenia, notatki, źródła i linki zewnętrzne."
     }
   },
   "author": "Przemek Wiech",

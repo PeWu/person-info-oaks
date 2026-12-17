@@ -2,8 +2,8 @@
 
 ## [0.1.2] - 2026-12-16
 
-- Add Polish (`pl`) title and description to `manifest.locales`
-- Update Polish `setRoot` label to "Pokaż drzewo dla tej osoby"
+- Add Polish title and description to the plugin manifest
+- Update Polish re-root button label to "Pokaż drzewo dla tej osoby"
 
 ## [0.1.1] - 2026-12-13
 
