@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-19
+
+- Support light and dark themes via `onThemeChange` and `--oaks-*` CSS tokens while keeping printable HTML exports light.\n- Center the empty state and add `:focus-visible` outlines on interactive controls.
+
 ## [0.1.3] - 2026-12-17
 
 - Polish English and Polish UI copy, docs, and manifest

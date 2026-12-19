@@ -13,10 +13,11 @@ import {
   type InitPayload,
   type OaksPluginContext,
   type SettingsValues,
+  type ThemeMode,
 } from '@oaksjs/plugin';
 import { escapeHtml } from './format.js';
 import { buildSettingsSchema, DEFAULT_SETTINGS, tr } from './i18n.js';
-import { renderProfileHtml } from './render.js';
+import { PERSON_INFO_CSS, renderProfileHtml } from './render.js';
 
 // ---------------------------------------------------------------------------
 // Plugin Runtime State
@@ -89,11 +90,23 @@ function scheduleBackgroundMedia(ctx: OaksPluginContext<'hub'>) {
   });
 }
 
+/** Applies the active light/dark theme to the document and ensures styles are injected. */
+function applyTheme(theme: ThemeMode) {
+  const mode: ThemeMode = theme === 'dark' ? 'dark' : 'light';
+  if (!document.getElementById('person-info-styles')) {
+    const style = document.createElement('style');
+    style.id = 'person-info-styles';
+    style.textContent = PERSON_INFO_CSS;
+    document.head.appendChild(style);
+  }
+  document.documentElement.dataset.theme = mode;
+  document.documentElement.style.colorScheme = mode;
+}
+
 /** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
 function mountView() {
   const app = document.getElementById('app');
   if (!app) return;
-  app.style.cssText = 'width:100%;height:100%;overflow-y:auto;background:#ffffff;';
   app.innerHTML = renderProfileHtml({
     hubData,
     mediaUrls,
@@ -140,6 +153,7 @@ createPlugin<'hub'>({
   async onInit(init: InitPayload, ctx) {
     ctxRef = ctx;
     locale = init.locale;
+    applyTheme(init.theme);
     rootPersonId = init.rootPersonId;
     selectedPersonId = init.selectedPersonId ?? init.rootPersonId;
     settings = { ...settings, ...init.settings };
@@ -177,6 +191,10 @@ createPlugin<'hub'>({
     ctx.setSettingsSchema(buildSettingsSchema(locale));
     mountView();
   },
+  /** Applies light/dark theme tokens when the host shell switches themes. */
+  onThemeChange(theme) {
+    applyTheme(theme);
+  },
   /** Exports a clean printable HTML document for the currently displayed person. */
   async onExport(format) {
     if (format === 'print-html') {
@@ -197,7 +215,7 @@ createPlugin<'hub'>({
       const title = personName ? `${personName} — ${s.printTitle}` : s.printTitle;
       return {
         mimeType: 'text/html',
-        data: `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
+        data: `<!DOCTYPE html><html lang="${lang}" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${PERSON_INFO_CSS}body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
         filename: 'person-profile.html',
       };
     }
