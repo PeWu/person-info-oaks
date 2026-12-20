@@ -183,3 +183,19 @@ export function collectCitations(
   for (const { event } of events) addRefs(event.citations);
   return citations;
 }
+
+/** Returns deduplicated media IDs for `person`, placing `primaryMediaId` first when present. */
+export function getOrderedMediaIds(person: HubPerson): string[] {
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const add = (mid: string | undefined) => {
+    if (!mid || seen.has(mid)) return;
+    seen.add(mid);
+    ordered.push(mid);
+  };
+  add(person.primaryMediaId);
+  for (const mid of person.mediaIds) {
+    add(mid);
+  }
+  return ordered;
+}

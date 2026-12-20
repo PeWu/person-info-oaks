@@ -8,7 +8,7 @@ Biographical profile page plugin for [OAKS v1](https://github.com/PeWu/oaks), mo
 
 Load this plugin in any OAKS v1 shell using its versioned manifest URL:
 
-- **v0.1.7 manifest:** https://pewu.github.io/person-info-oaks/v0.1.7/manifest.json
+- **v0.1.8 manifest:** https://pewu.github.io/person-info-oaks/v0.1.8/manifest.json
 
 ## Features
 

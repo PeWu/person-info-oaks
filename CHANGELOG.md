@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8] - 2026-12-20
+
+- Adopt `@oaksjs/plugin@^0.1.6` and `@oaksjs/devtools@^0.3.2`, validate the built bundle in `pnpm validate`, and make `print-html` exports resilient to individual portrait fetch failures
+- Order and deduplicate portraits with `primaryMediaId` first across background loading, rendering, and incremental portrait patching (capped at 4 concurrent fetches)
+- Improve narrow-pane portrait wrapping and padding under 420px, reset scroll position when switching people, skip redundant `getPeople` fetches on unchanged selection, clear `#app` on destroy, and polish print links and empty event places
+
 ## [0.1.7] - 2026-12-20
 
 - Handle non-cancelled query errors inline with localized messaging, guard external link clicks, and avoid redundant fetches when root changes leave the active person unchanged

@@ -27,6 +27,7 @@ import {
   type MediaCache,
   type RenderToken,
 } from '@oaksjs/plugin/helpers';
+import { getOrderedMediaIds } from './hub-model.js';
 import { buildSettingsSchema, DEFAULT_SETTINGS } from './i18n.js';
 import {
   patchPortraits,
@@ -35,6 +36,8 @@ import {
   renderPrintDocument,
   renderProfileHtml,
 } from './render.js';
+
+const MEDIA_CONCURRENCY = 4;
 
 /** Applies the active light/dark theme to the document and ensures styles are injected. */
 function applyTheme(theme: ThemeMode): void {
@@ -56,6 +59,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
   let mediaCache: MediaCache | null = null;
   let destroyed = false;
   let hasLoadError = false;
+  let lastMountedPersonId: string | null = null;
   const renderCtrl = createRenderController();
 
   /** Returns the person currently displayed: the selected person, falling back to the root person. */
@@ -69,7 +73,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     if (!personId || !mediaCache) return urls;
     const person = hubData.people.find((p) => p.id === personId);
     if (!person) return urls;
-    for (const mid of person.mediaIds) {
+    for (const mid of getOrderedMediaIds(person)) {
       const url = mediaCache.peek(mid);
       if (url) urls.set(mid, url);
     }
@@ -79,43 +83,45 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
   /** Renders a localized in-pane error message into `#app`. */
   function mountError(): void {
     hasLoadError = true;
+    lastMountedPersonId = null;
     const app = document.getElementById('app');
     if (!app) return;
     app.innerHTML = renderErrorHtml(locale);
   }
 
-  /** Fetches portrait media in the background (prioritizing `primaryMediaId`) and patches portrait `<img>` nodes in place. */
+  /** Fetches portrait media in the background (prioritizing `primaryMediaId`) and patches portrait `<img>` nodes incrementally. */
   function scheduleBackgroundMedia(pid: string, token: RenderToken): void {
     if (destroyed || !mediaCache) return;
     const target = hubData.people.find((p) => p.id === pid);
     if (!target) return;
     const cache = mediaCache;
-    const orderedMediaIds =
-      target.primaryMediaId && target.mediaIds.includes(target.primaryMediaId)
-        ? [target.primaryMediaId, ...target.mediaIds.filter((mid) => mid !== target.primaryMediaId)]
-        : target.mediaIds;
-    const pending = orderedMediaIds.filter((mid) => cache.peek(mid) === undefined);
+    const pending = getOrderedMediaIds(target).filter((mid) => cache.peek(mid) === undefined);
     if (pending.length === 0) return;
 
-    void Promise.all(
-      pending.map(async (mid) => {
+    let nextIndex = 0;
+    const workerCount = Math.min(MEDIA_CONCURRENCY, pending.length);
+
+    const runWorker = async (): Promise<void> => {
+      while (nextIndex < pending.length) {
+        if (destroyed || !token.isCurrent() || activePersonId() !== pid) return;
+        const mid = pending[nextIndex++]!;
         try {
           const url = await cache.get(mid, { signal: token.signal });
-          return Boolean(url);
+          if (url && !destroyed && token.isCurrent() && activePersonId() === pid) {
+            const app = document.getElementById('app');
+            if (app) {
+              patchPortraits(app, target, getCachedMediaUrls(pid), locale);
+            }
+          }
         } catch (err) {
-          if (isCancelledError(err)) return false;
-          return false;
-        }
-      }),
-    ).then((results) => {
-      if (destroyed || !token.isCurrent() || activePersonId() !== pid) return;
-      if (results.some(Boolean)) {
-        const app = document.getElementById('app');
-        if (app) {
-          patchPortraits(app, target, getCachedMediaUrls(pid), locale);
+          if (isCancelledError(err)) return;
         }
       }
-    });
+    };
+
+    for (let i = 0; i < workerCount; i++) {
+      void runWorker();
+    }
   }
 
   /** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
@@ -124,6 +130,8 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     const app = document.getElementById('app');
     if (!app) return;
     const pid = activePersonId();
+    const personChanged = pid !== lastMountedPersonId;
+    lastMountedPersonId = pid;
     app.innerHTML = renderProfileHtml({
       hubData,
       mediaUrls: getCachedMediaUrls(pid),
@@ -133,6 +141,9 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       settings,
       forPrint: false,
     });
+    if (personChanged) {
+      app.scrollTop = 0;
+    }
 
     const rootBtn = app.querySelector<HTMLButtonElement>('#btn-set-root');
     if (rootBtn && pid) {
@@ -196,6 +207,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     /** Initializes plugin state from the host shell, fetches the initial profile, and renders it. */
     async onInit(init: InitPayload, ctx) {
       destroyed = false;
+      lastMountedPersonId = null;
       ctxRef = ctx;
       mediaCache?.clear();
       mediaCache = createMediaCache(ctx, { maxWidth: 480 });
@@ -227,7 +239,16 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Fetches and displays the newly selected person's biographical profile. */
     async onSelectedPersonChange(personId, ctx) {
+      const prevActive = activePersonId();
       selectedPersonId = personId;
+      const nextActive = activePersonId();
+      if (
+        nextActive !== null &&
+        nextActive === prevActive &&
+        hubData.people.some((p) => p.id === nextActive)
+      ) {
+        return;
+      }
       await loadAndMount(ctx);
     },
     /** Applies updated display settings and re-renders the current profile. */
@@ -260,8 +281,15 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
         if (person && mediaCache) {
           const cache = mediaCache;
           const entries = await Promise.all(
-            person.mediaIds.map(async (mid): Promise<[string, string] | null> => {
-              const rawUrl = cache.peek(mid) ?? (await cache.get(mid));
+            getOrderedMediaIds(person).map(async (mid): Promise<[string, string] | null> => {
+              let rawUrl = cache.peek(mid);
+              if (rawUrl === undefined) {
+                try {
+                  rawUrl = await cache.get(mid);
+                } catch {
+                  return null;
+                }
+              }
               if (!rawUrl) return null;
               if (rawUrl.startsWith('blob:')) {
                 try {
@@ -295,10 +323,13 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     onDestroy() {
       destroyed = true;
+      lastMountedPersonId = null;
       renderCtrl.cancel();
       mediaCache?.clear();
       mediaCache = null;
       ctxRef = null;
+      const app = document.getElementById('app');
+      if (app) app.innerHTML = '';
     },
   };
 }

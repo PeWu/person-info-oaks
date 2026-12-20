@@ -5,6 +5,7 @@ import {
   collectChronologicalEvents,
   collectCitations,
   collectImmediateFamily,
+  getOrderedMediaIds,
 } from './hub-model.js';
 
 function makePerson(id: string, full: string, overrides: Partial<HubPerson> = {}): HubPerson {
@@ -126,5 +127,23 @@ describe('collectImmediateFamily & collectCitations', () => {
     const events = collectChronologicalEvents(person, lookups);
     const citations = collectCitations(person, events, lookups);
     expect(citations.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
+  });
+});
+
+describe('getOrderedMediaIds', () => {
+  it('places primaryMediaId first and deduplicates mediaIds', () => {
+    const person = makePerson('p1', 'Ada', {
+      primaryMediaId: 'm2',
+      mediaIds: ['m1', 'm2', 'm3', 'm1'],
+    });
+    expect(getOrderedMediaIds(person)).toEqual(['m2', 'm1', 'm3']);
+  });
+
+  it('includes primaryMediaId even when not listed in mediaIds', () => {
+    const person = makePerson('p1', 'Ada', {
+      primaryMediaId: 'm0',
+      mediaIds: ['m1', 'm2'],
+    });
+    expect(getOrderedMediaIds(person)).toEqual(['m0', 'm1', 'm2']);
   });
 });

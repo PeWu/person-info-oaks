@@ -11,6 +11,7 @@ import {
   collectCitations,
   collectChronologicalEvents,
   collectImmediateFamily,
+  getOrderedMediaIds,
   type HubLookups,
   type TimelineEvent,
 } from './hub-model.js';
@@ -114,7 +115,7 @@ body {
   border: 1px solid var(--pi-border);
 }
 .pi-header-body {
-  flex: 1;
+  flex: 1 1 min(200px, 100%);
   min-width: 0;
 }
 .pi-name {
@@ -336,6 +337,14 @@ body {
   color: var(--pi-accent-text);
   overflow-wrap: anywhere;
 }
+@media (max-width: 420px) {
+  .pi-article {
+    padding: 16px 16px 32px;
+  }
+  .pi-name {
+    font-size: 22px;
+  }
+}
 @media print {
   .pi-event,
   .pi-family-group,
@@ -385,6 +394,9 @@ function renderEventsHtml(
         Boolean(settings.showCoordinates ?? true) && place?.coordinates
           ? ` (${place.coordinates.lat.toFixed(4)}, ${place.coordinates.lng.toFixed(4)})`
           : '';
+      const placeName = place?.name?.trim() ?? '';
+      const placeText =
+        placeName || coordStr ? `${placeName}${placeName ? coordStr : coordStr.trim()}` : '';
       const evNotes = Boolean(settings.showNotes ?? true)
         ? (event.notes ?? [])
             .map((r) => lookups.resolveNote(r)?.text)
@@ -398,7 +410,7 @@ function renderEventsHtml(
           <strong class="pi-event-title">${escapeHtml(tagLabel)}${partnerName ? ` — ${escapeHtml(partnerName)}` : ''}</strong>
           ${dateStr ? `<span class="pi-event-date">${escapeHtml(dateStr)}</span>` : ''}
         </div>
-        ${place ? `<div class="pi-event-place">${escapeHtml(place.name)}${escapeHtml(coordStr)}</div>` : ''}
+        ${placeText ? `<div class="pi-event-place">${escapeHtml(placeText)}</div>` : ''}
         ${event.description ? `<div class="pi-event-desc">${escapeHtml(event.description)}</div>` : ''}
         ${evNotes.map((n) => `<div class="pi-event-note">${escapeHtml(n)}</div>`).join('')}
       </div>`;
@@ -440,11 +452,17 @@ function renderLinksSection(person: HubPerson, s: Strings, forPrint: boolean): s
     <h2 class="pi-section-title">${escapeHtml(s.links)}</h2>
     <div class="pi-links-row">
       ${person.externalLinks
-        .map((lnk) =>
-          forPrint
-            ? `<span class="pi-print-link">${escapeHtml(lnk.label || lnk.url)}: ${escapeHtml(lnk.url)}</span>`
-            : `<button type="button" class="ext-link-btn" data-url="${escapeHtml(lnk.url)}" title="${escapeHtml(lnk.url)}">${escapeHtml(lnk.label || lnk.url)} <span aria-hidden="true">↗</span></button>`,
-        )
+        .map((lnk) => {
+          const label = lnk.label?.trim();
+          if (forPrint) {
+            const printText =
+              label && label !== lnk.url
+                ? `${escapeHtml(label)}: ${escapeHtml(lnk.url)}`
+                : escapeHtml(lnk.url);
+            return `<span class="pi-print-link">${printText}</span>`;
+          }
+          return `<button type="button" class="ext-link-btn" data-url="${escapeHtml(lnk.url)}" title="${escapeHtml(lnk.url)}">${escapeHtml(label || lnk.url)} <span aria-hidden="true">↗</span></button>`;
+        })
         .join('')}
     </div>
   </section>`;
@@ -485,7 +503,8 @@ export function renderProfileHtml({
           : s.sexU;
 
   const displayName = person.primaryName.full.trim() || s.unknownName;
-  const portraitsHtml = person.mediaIds
+  const orderedMediaIds = getOrderedMediaIds(person);
+  const portraitsHtml = orderedMediaIds
     .map((mid) => ({ mid, url: mediaUrls.get(mid) }))
     .filter((item): item is { mid: string; url: string } => Boolean(item.url))
     .map(
@@ -498,7 +517,7 @@ export function renderProfileHtml({
     ? portraitsHtml
       ? `<div class="pi-portraits">${portraitsHtml}</div>`
       : ''
-    : person.mediaIds.length > 0
+    : orderedMediaIds.length > 0
       ? `<div class="pi-portraits" data-person-id="${escapeHtml(person.id)}">${portraitsHtml}</div>`
       : '';
 
@@ -610,7 +629,7 @@ export function patchPortraits(
   }
 
   let anchor: ChildNode | null = portraitsEl.firstChild;
-  for (const mid of person.mediaIds) {
+  for (const mid of getOrderedMediaIds(person)) {
     const url = mediaUrls.get(mid);
     if (!url) continue;
     let img = existing.get(mid);

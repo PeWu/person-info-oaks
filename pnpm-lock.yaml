@@ -9,12 +9,12 @@ importers:
   .:
     dependencies:
       '@oaksjs/plugin':
-        specifier: ^0.1.5
-        version: 0.1.5
+        specifier: ^0.1.6
+        version: 0.1.6
     devDependencies:
       '@oaksjs/devtools':
-        specifier: ^0.3.1
-        version: 0.3.1
+        specifier: ^0.3.2
+        version: 0.3.2
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0
@@ -376,19 +376,19 @@ packages:
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
-  '@oaksjs/datasource@0.2.4':
-    resolution: {integrity: sha512-z1pPGKsuOjdFOr7+JEMUdQkIGeJPbzyaNuEgxmJv9KB7uzmn68PbXsOqjvchAcfP6rhtc6MBXBANSAqY2x28kg==}
+  '@oaksjs/datasource@0.2.5':
+    resolution: {integrity: sha512-IVgeQP34EyTgPAiDgljMa21U1EsEfpCKE6Rgd9AHEf6dFlr3XQkx9RLJ+s2560BB9MVYxW+D45D5MERehVtoDQ==}
 
-  '@oaksjs/devtools@0.3.1':
-    resolution: {integrity: sha512-maiZgpdX2Wxl3HUD4kSXda5Bc3fE09oLtA4MbUyKUrc5ClPeH4TqwkjgzzDVhJmeVi+8xPLtJJdV3FGq4cDMrA==}
+  '@oaksjs/devtools@0.3.2':
+    resolution: {integrity: sha512-a3p2JPRcq9dvgaRbM/ZvKq/+BcQLnKtg5J0aOkLSpfMHCvgnou1KphWICzK2/UQ+KIZpdeTtySD9KJR3DWHGyA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@oaksjs/plugin@0.1.5':
-    resolution: {integrity: sha512-UGd09rOC8oofSn15HwvNDUw5BSI05W37AgfqwLJyGIrLVgu8aeEx1ilKx/ydwX3uCj/syUNFvkuBfTbDEv9aXA==}
+  '@oaksjs/plugin@0.1.6':
+    resolution: {integrity: sha512-eNISrrVBlVHQYs/xzkDWg6kCgxPM0E9ZJh4h5Wz7pM98L17zqAKsoKqw228J3FZER6FzRuL7zAz7EoVzajmbGQ==}
 
-  '@oaksjs/shell@0.2.2':
-    resolution: {integrity: sha512-O0RIhdfWVcAxHQ9exDeEY1AmPEkxol7Avn1Fqonn2cpfTGJ7CT0o4DDdlUDGnzLm5ip9ogfuomRIxpbU1ZMGXw==}
+  '@oaksjs/shell@0.2.4':
+    resolution: {integrity: sha512-Ebi3HvKX4+oWh25RhDfes9BU/nZtOl9QyDwoWFQHcvka0CQ5QwYCUyLPz2ywqImj625Y7saZAvkJTWx0ZuYn1A==}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     resolution: {integrity: sha512-fjrqCsxCK3mDnavo+hryrEbNpQFq2OzxPdYRPbJMnZ6462VKyv2Y+z8fWh/CZq+ET/vFmluDCRn8qkxt3ZpPUQ==}
@@ -1119,24 +1119,24 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@oaksjs/datasource@0.2.4':
+  '@oaksjs/datasource@0.2.5':
     dependencies:
-      '@oaksjs/plugin': 0.1.5
-      '@oaksjs/shell': 0.2.2
+      '@oaksjs/plugin': 0.1.6
+      '@oaksjs/shell': 0.2.4
       fflate: 0.8.4
 
-  '@oaksjs/devtools@0.3.1':
+  '@oaksjs/devtools@0.3.2':
     dependencies:
-      '@oaksjs/datasource': 0.2.4
-      '@oaksjs/plugin': 0.1.5
-      '@oaksjs/shell': 0.2.2
+      '@oaksjs/datasource': 0.2.5
+      '@oaksjs/plugin': 0.1.6
+      '@oaksjs/shell': 0.2.4
       esbuild: 0.25.12
 
-  '@oaksjs/plugin@0.1.5': {}
+  '@oaksjs/plugin@0.1.6': {}
 
-  '@oaksjs/shell@0.2.2':
+  '@oaksjs/shell@0.2.4':
     dependencies:
-      '@oaksjs/plugin': 0.1.5
+      '@oaksjs/plugin': 0.1.6
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     optional: true

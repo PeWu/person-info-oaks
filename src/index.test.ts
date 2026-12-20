@@ -100,8 +100,9 @@ describe('person-info-oaks protocol & lifecycle', () => {
     expect(app.querySelector('.pi-name')?.textContent).toBe('William King');
     expect(app.querySelector('#btn-set-root')).toBeNull();
 
-    // Clearing selection falls back to rootPersonId (p2)
+    // Clearing selection falls back to rootPersonId (p2) without redundant getPeople
     await host.setSelectedPerson(null);
+    expect(host.queries.filter((q) => q.method === 'getPeople').length).toBe(queriesAfterSelect);
     expect(app.querySelector('.pi-name')?.textContent).toBe('William King');
   });
 
@@ -251,12 +252,139 @@ describe('person-info-oaks protocol & lifecycle', () => {
     expect(mediaOrder).toEqual(['m2', 'm1', 'm3']);
   });
 
-  it('cleans up cleanly on onDestroy without errors', async () => {
+  it('cleans up cleanly and clears #app on onDestroy without errors', async () => {
     const { host, handle } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    expect(app.innerHTML).not.toBe('');
 
     handle.destroy();
     await host.flush();
+    expect(app.innerHTML).toBe('');
     expect(host.fatalErrors).toEqual([]);
+  });
+
+  it('renders empty state without querying getPeople when rootPersonId is null', async () => {
+    const { host } = mountPlugin();
+    await host.init({ rootPersonId: null, locale: 'en', theme: 'light' });
+
+    expect(host.queries.filter((q) => q.method === 'getPeople')).toHaveLength(0);
+    expect(app.querySelector('.pi-empty')?.textContent).toBe(
+      'Select a person to view their biographical profile.',
+    );
+    expect(host.fatalErrors).toEqual([]);
+  });
+
+  it('rejects unsupported export formats', async () => {
+    const { host } = mountPlugin();
+    await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+
+    await expect(host.exportChart('svg' as never)).rejects.toThrow(
+      'Unsupported export format: svg',
+    );
+  });
+
+  it('keeps print-html export resilient when a getMedia RPC fails', async () => {
+    const personWithMedia = makePerson('p1', 'Ada Lovelace', {
+      mediaIds: ['m-ok', 'm-fail'],
+    });
+    const { host } = mountPlugin({
+      defaultData: { people: [personWithMedia], families: [] },
+      onGetMedia: ({ mediaId }) => {
+        if (mediaId === 'm-fail') {
+          throw { code: 'INTERNAL_ERROR', message: 'Media error', retryable: false };
+        }
+        return {
+          mimeType: 'image/png',
+          data: new Uint8Array([137, 80, 78, 71]).buffer,
+        };
+      },
+    });
+    await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+
+    const exported = await host.exportChart('print-html');
+    expect(exported.mimeType).toBe('text/html');
+    expect(exported.data as string).toContain('Ada Lovelace');
+    expect(host.fatalErrors).toEqual([]);
+  });
+
+  it('resets scrollTop when switching people and preserves it on settings/locale updates', async () => {
+    const { host } = mountPlugin();
+    await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    app.scrollTop = 180;
+
+    await host.setSettings({ showIds: false });
+    expect(app.scrollTop).toBe(180);
+
+    await host.setLocale('pl');
+    expect(app.scrollTop).toBe(180);
+
+    await host.setSelectedPerson('p2');
+    expect(app.scrollTop).toBe(0);
+  });
+
+  it('patches portraits incrementally with a concurrency cap of 4', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    let blobSeq = 0;
+    URL.createObjectURL = () => `blob:mock-${++blobSeq}`;
+    URL.revokeObjectURL = () => {};
+
+    try {
+      let activeFetches = 0;
+      let maxConcurrent = 0;
+      const resolvers = new Map<string, () => void>();
+      const personWithMany = makePerson('p1', 'Ada Lovelace', {
+        primaryMediaId: 'm5',
+        mediaIds: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
+      });
+      const { host } = mountPlugin({
+        defaultData: { people: [personWithMany], families: [] },
+        onGetMedia: ({ mediaId }) =>
+          new Promise((resolve) => {
+            activeFetches++;
+            maxConcurrent = Math.max(maxConcurrent, activeFetches);
+            resolvers.set(mediaId, () => {
+              activeFetches--;
+              resolve({
+                mimeType: 'image/png',
+                data: new Uint8Array([137, 80, 78, 71]).buffer,
+              });
+            });
+          }),
+      });
+
+      await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+      await host.flush(20);
+      expect(maxConcurrent).toBe(4);
+      expect(resolvers.has('m5')).toBe(true);
+
+      // Resolving just m5 should patch it into the DOM immediately without waiting for others
+      resolvers.get('m5')!();
+      resolvers.delete('m5');
+      await host.flush(20);
+      expect(
+        Array.from(app.querySelectorAll<HTMLImageElement>('img.pi-portrait')).map(
+          (img) => img.dataset.mediaId,
+        ),
+      ).toEqual(['m5']);
+
+      // Resolve all remaining fetches
+      while (resolvers.size > 0) {
+        const pending = Array.from(resolvers.entries());
+        resolvers.clear();
+        for (const [, done] of pending) done();
+        await host.flush(20);
+      }
+
+      expect(maxConcurrent).toBe(4);
+      expect(
+        Array.from(app.querySelectorAll<HTMLImageElement>('img.pi-portrait')).map(
+          (img) => img.dataset.mediaId,
+        ),
+      ).toEqual(['m5', 'm1', 'm2', 'm3', 'm4', 'm6']);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

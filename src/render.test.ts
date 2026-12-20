@@ -164,6 +164,72 @@ describe('renderProfileHtml', () => {
     expect(html).not.toContain('51.5074');
     expect(html).toContain('London');
   });
+
+  it('omits empty .pi-event-place divs and avoids url: url duplication in print links', () => {
+    const person = makePerson('p1', 'Ada Lovelace', {
+      events: [
+        { id: 'e1', type: 'BIRT', place: { id: 'pl1', name: '   ' } },
+        {
+          id: 'e2',
+          type: 'DEAT',
+          place: { id: 'pl2', name: '   ', coordinates: { lat: 51.5, lng: -0.1 } },
+        },
+      ],
+      externalLinks: [
+        { label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Ada_Lovelace' },
+        { label: '', url: 'https://example.org/ada' },
+        { label: 'https://example.org/same', url: 'https://example.org/same' },
+      ],
+    });
+    const htmlNoCoords = renderProfileHtml({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: { ...DEFAULT_SETTINGS, showCoordinates: false },
+      forPrint: true,
+    });
+    const container = document.createElement('div');
+    container.innerHTML = htmlNoCoords;
+    expect(container.querySelectorAll('.pi-event-place')).toHaveLength(0);
+
+    const links = Array.from(container.querySelectorAll('.pi-print-link')).map(
+      (el) => el.textContent,
+    );
+    expect(links).toEqual([
+      'Wikipedia: https://en.wikipedia.org/wiki/Ada_Lovelace',
+      'https://example.org/ada',
+      'https://example.org/same',
+    ]);
+  });
+
+  it('orders primaryMediaId first in renderProfileHtml and patchPortraits', () => {
+    const person = makePerson('p1', 'Ada Lovelace', {
+      primaryMediaId: 'm2',
+      mediaIds: ['m1', 'm2', 'm3', 'm1'],
+    });
+    const html = renderProfileHtml({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map([
+        ['m1', 'blob:1'],
+        ['m2', 'blob:2'],
+        ['m3', 'blob:3'],
+      ]),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    expect(
+      Array.from(container.querySelectorAll<HTMLImageElement>('img.pi-portrait')).map(
+        (img) => img.dataset.mediaId,
+      ),
+    ).toEqual(['m2', 'm1', 'm3']);
+  });
 });
 
 describe('patchPortraits', () => {
@@ -235,6 +301,10 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
     expect(PERSON_INFO_CSS).toContain('[data-theme="dark"] .pi-set-root:hover');
     expect(PERSON_INFO_CSS).toContain('color: #0f172a;');
     expect(PERSON_INFO_CSS).toContain('grid-template-columns: minmax(0, auto) minmax(0, 1fr);');
+    expect(PERSON_INFO_CSS).toContain('flex: 1 1 min(200px, 100%);');
+    expect(PERSON_INFO_CSS).toContain('@media (max-width: 420px)');
+    expect(PERSON_INFO_CSS).toContain('padding: 16px 16px 32px;');
+    expect(PERSON_INFO_CSS).toContain('font-size: 22px;');
     expect(PERSON_INFO_CSS).not.toContain('min-width: 220px');
     expect(PERSON_INFO_CSS.match(/focus-visible/g)?.length).toBe(3);
 
