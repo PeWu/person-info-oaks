@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6] - 2026-12-20
+
+- Inline `blob:` portraits into standalone `print-html` exports and migrate portrait caching to `createMediaCache` with `onDestroy()` cleanup
+- Fix UTC-vs-local date offset bug via `formatSimpleDate`, patch loaded portraits in place, and expose visibility settings in `settingsSchema`
+- Adopt `@oaksjs/plugin@^0.1.4` helpers, fix narrow-pane overflow and dark-mode button hover contrast, and add Vitest test suite
+
 ## [0.1.5] - 2026-12-20
 
 - Cancel superseded profile fetches with `createRenderController()` and clean up in `onDestroy()`

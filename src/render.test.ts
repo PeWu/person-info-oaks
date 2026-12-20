@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import type { HubData, HubPerson } from '@oaksjs/plugin';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from './i18n.js';
+import {
+  patchPortraits,
+  PERSON_INFO_CSS,
+  renderPrintDocument,
+  renderProfileHtml,
+} from './render.js';
+
+function makePerson(id: string, full: string, overrides: Partial<HubPerson> = {}): HubPerson {
+  return {
+    id,
+    primaryName: { full },
+    sex: 'U',
+    events: [],
+    parentFamilyIds: [],
+    spouseFamilyIds: [],
+    mediaIds: [],
+    ...overrides,
+  };
+}
+
+describe('renderProfileHtml', () => {
+  it('uses N.N. fallback for unnamed person, unnamed family partner, and portrait alt', () => {
+    const person = makePerson('p1', '', {
+      spouseFamilyIds: ['f1'],
+      mediaIds: ['m1'],
+    });
+    const partner = makePerson('p2', '');
+    const hubData: HubData = {
+      people: [person, partner],
+      families: [
+        {
+          id: 'f1',
+          partner1Id: 'p1',
+          partner2Id: 'p2',
+          childIds: [],
+          events: [{ id: 'marr', type: 'MARR', date: { year: 1930 } }],
+        },
+      ],
+    };
+
+    const html = renderProfileHtml({
+      hubData,
+      mediaUrls: new Map([['m1', 'data:image/png;base64,AAA=']]),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+
+    expect(container.querySelector('.pi-name')?.textContent).toBe('N.N.');
+    expect(container.querySelector('img.pi-portrait')?.getAttribute('alt')).toBe('N.N.');
+    expect(container.querySelector('.pi-event-title')?.textContent).toBe('Marriage — N.N.');
+    expect(container.querySelector('.family-link')?.textContent).toBe('N.N.');
+  });
+
+  it('escapes untrusted HTML and single quotes across fields', () => {
+    const xss = `<img src=x onerror="alert('xss')">`;
+    const person = makePerson(`id'"><`, xss, {
+      notes: [{ id: 'n1', text: xss }],
+      attributes: [{ type: 'OCCU', value: xss }],
+      externalLinks: [{ label: xss, url: `https://example.com/?q='"><` }],
+    });
+    const html = renderProfileHtml({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: person.id,
+      rootPersonId: person.id,
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&#39;');
+    expect(html).toContain('&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;');
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const extBtn = container.querySelector<HTMLButtonElement>('.ext-link-btn');
+    expect(extBtn?.getAttribute('title')).toBe(`https://example.com/?q='"><`);
+    expect(extBtn?.querySelector('span[aria-hidden="true"]')?.textContent).toBe('↗');
+  });
+
+  it('respects showIds, showNotes, showSources, and showCoordinates settings', () => {
+    const person = makePerson('p1', 'Ada Lovelace', {
+      notes: [{ id: 'n1', text: 'Note text' }],
+      citations: [{ id: 'c1', text: 'Citation text' }],
+      events: [
+        {
+          id: 'e1',
+          type: 'BIRT',
+          place: { id: 'pl1', name: 'London', coordinates: { lat: 51.5074, lng: -0.1278 } },
+        },
+      ],
+    });
+    const html = renderProfileHtml({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: {
+        showIds: false,
+        showNotes: false,
+        showSources: false,
+        showCoordinates: false,
+      },
+      forPrint: false,
+    });
+
+    expect(html).not.toContain('pi-badge-mono');
+    expect(html).not.toContain('Note text');
+    expect(html).not.toContain('Citation text');
+    expect(html).not.toContain('51.5074');
+    expect(html).toContain('London');
+  });
+});
+
+describe('patchPortraits', () => {
+  it('patches portrait images in place without wiping focus or scroll position', () => {
+    const person = makePerson('p1', 'Marie Curie', {
+      mediaIds: ['m1', 'm2'],
+      externalLinks: [{ label: 'Wiki', url: 'https://example.com' }],
+    });
+    const app = document.createElement('div');
+    document.body.appendChild(app);
+
+    app.innerHTML = renderProfileHtml({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'other',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+
+    const btn = app.querySelector<HTMLButtonElement>('#btn-set-root')!;
+    btn.focus();
+    app.scrollTop = 120;
+    expect(document.activeElement).toBe(btn);
+    expect(app.querySelectorAll('img.pi-portrait')).toHaveLength(0);
+
+    patchPortraits(
+      app,
+      person,
+      new Map([
+        ['m2', 'blob:second'],
+        ['m1', 'blob:first'],
+      ]),
+      'en',
+    );
+
+    const imgs = Array.from(app.querySelectorAll<HTMLImageElement>('img.pi-portrait'));
+    expect(imgs.map((img) => img.dataset.mediaId)).toEqual(['m1', 'm2']);
+    expect(imgs.map((img) => img.getAttribute('src'))).toEqual(['blob:first', 'blob:second']);
+    expect(document.activeElement).toBe(btn);
+    expect(app.scrollTop).toBe(120);
+
+    app.remove();
+  });
+});
+
+describe('renderPrintDocument & PERSON_INFO_CSS', () => {
+  it('renders standalone print HTML with body sans-serif font, print pagination, and data URLs', () => {
+    const person = makePerson('p1', 'Nikola Tesla', { mediaIds: ['m1'] });
+    const doc = renderPrintDocument({
+      hubData: { people: [person], families: [] },
+      mediaUrls: new Map([['m1', 'data:image/png;base64,iVBORw0KGgo=']]),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'PL-pl',
+      settings: DEFAULT_SETTINGS,
+    });
+
+    expect(doc).toContain('<html lang="pl" data-theme="light">');
+    expect(doc).toContain('<title>Nikola Tesla — Profil osoby</title>');
+    expect(doc).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+    expect(doc).toMatch(/body\s*\{[^}]*font-family:/s);
+    expect(doc).toContain('@media print');
+    expect(doc).toContain('break-inside: avoid');
+  });
+
+  it('includes dark-mode hover contrast and narrow-pane overflow rules without duplicate focus-visible', () => {
+    expect(PERSON_INFO_CSS).toContain('[data-theme="dark"] .pi-set-root:hover');
+    expect(PERSON_INFO_CSS).toContain('color: #0f172a;');
+    expect(PERSON_INFO_CSS).toContain('grid-template-columns: auto minmax(0, 1fr);');
+    expect(PERSON_INFO_CSS).not.toContain('min-width: 220px');
+    expect(PERSON_INFO_CSS.match(/focus-visible/g)?.length).toBe(3);
+  });
+});

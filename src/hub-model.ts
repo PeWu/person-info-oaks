@@ -103,7 +103,24 @@ export function collectImmediateFamily(person: HubPerson, lookups: HubLookups): 
   return { parents, spouses, children, siblings };
 }
 
-/** Gathers personal and spouse-family events for `person` sorted chronologically (birth first, death last). */
+/** Returns a fallback sort year for undated events (birth first, death before burial/cremation). */
+function undatedEventYear(type: string): number {
+  if (type === 'BIRT') return -9999;
+  if (type === 'DEAT') return 9998;
+  if (type === 'BURI' || type === 'CREM') return 9999;
+  return 5000;
+}
+
+/** Returns a tiebreaker rank when two events fall on the same date. */
+function eventTypeOrder(type: string): number {
+  if (type === 'BIRT') return -2;
+  if (type === 'CHR' || type === 'BAPM') return -1;
+  if (type === 'DEAT') return 1;
+  if (type === 'BURI' || type === 'CREM') return 2;
+  return 0;
+}
+
+/** Gathers personal and spouse-family events for `person` sorted chronologically (birth first, death before burial/cremation). */
 export function collectChronologicalEvents(
   person: HubPerson,
   lookups: HubLookups,
@@ -127,14 +144,16 @@ export function collectChronologicalEvents(
   }
 
   events.sort((a, b) => {
-    const ya =
-      a.event.date?.year ??
-      (a.event.type === 'BIRT' ? -9999 : a.event.type === 'DEAT' ? 9999 : 5000);
-    const yb =
-      b.event.date?.year ??
-      (b.event.type === 'BIRT' ? -9999 : b.event.type === 'DEAT' ? 9999 : 5000);
+    const ya = a.event.date?.year ?? undatedEventYear(a.event.type);
+    const yb = b.event.date?.year ?? undatedEventYear(b.event.type);
     if (ya !== yb) return ya - yb;
-    return (a.event.date?.month ?? 0) - (b.event.date?.month ?? 0);
+    const ma = a.event.date?.month ?? 0;
+    const mb = b.event.date?.month ?? 0;
+    if (ma !== mb) return ma - mb;
+    const da = a.event.date?.day ?? 0;
+    const db = b.event.date?.day ?? 0;
+    if (da !== db) return da - db;
+    return eventTypeOrder(a.event.type) - eventTypeOrder(b.event.type);
   });
 
   return events;

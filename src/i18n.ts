@@ -27,6 +27,11 @@ export const I18N = {
     sexF: 'Female',
     sexX: 'Non-binary',
     sexU: 'Unknown sex',
+    settingsDisplay: 'Display',
+    settingShowIds: 'Show record IDs',
+    settingShowNotes: 'Show notes',
+    settingShowSources: 'Show sources and citations',
+    settingShowCoordinates: 'Show place coordinates',
     altNameTypes: {
       maiden: 'maiden',
       birth: 'birth',
@@ -77,6 +82,11 @@ export const I18N = {
     sexF: 'Kobieta',
     sexX: 'Osoba niebinarna',
     sexU: 'Płeć nieznana',
+    settingsDisplay: 'Wyświetlanie',
+    settingShowIds: 'Pokaż identyfikatory rekordów',
+    settingShowNotes: 'Pokaż notatki',
+    settingShowSources: 'Pokaż źródła i cytowania',
+    settingShowCoordinates: 'Pokaż współrzędne miejsc',
     altNameTypes: {
       maiden: 'panieńskie',
       birth: 'rodowe',
@@ -111,9 +121,14 @@ export const I18N = {
 
 export type Strings = (typeof I18N)[keyof typeof I18N];
 
+/** Returns `true` when the BCP-47 locale tag selects Polish (case-insensitive). */
+export function isPolishLocale(locale: string): boolean {
+  return locale.toLowerCase().startsWith('pl');
+}
+
 /** Returns localized UI strings for the given BCP-47 locale tag. */
 export function tr(locale: string): Strings {
-  return locale.startsWith('pl') ? I18N.pl : I18N.en;
+  return isPolishLocale(locale) ? I18N.pl : I18N.en;
 }
 
 /** Default display settings showing full biography, notes, sources, and coordinates. */
@@ -124,9 +139,41 @@ export const DEFAULT_SETTINGS: SettingsValues = {
   showCoordinates: true,
 };
 
-/** Builds the OAKS settings schema (empty — full profile is always shown without extra toggles). */
-export function buildSettingsSchema(_locale: string): SettingsSchema {
+/** Builds the localized OAKS settings schema exposing profile display toggles. */
+export function buildSettingsSchema(locale: string): SettingsSchema {
+  const s = tr(locale);
   return {
-    sections: [],
+    sections: [
+      {
+        id: 'display',
+        title: s.settingsDisplay,
+        fields: [
+          {
+            key: 'showIds',
+            type: 'boolean',
+            label: s.settingShowIds,
+            default: true,
+          },
+          {
+            key: 'showNotes',
+            type: 'boolean',
+            label: s.settingShowNotes,
+            default: true,
+          },
+          {
+            key: 'showSources',
+            type: 'boolean',
+            label: s.settingShowSources,
+            default: true,
+          },
+          {
+            key: 'showCoordinates',
+            type: 'boolean',
+            label: s.settingShowCoordinates,
+            default: true,
+          },
+        ],
+      },
+    ],
   };
 }

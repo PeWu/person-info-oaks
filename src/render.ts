@@ -4,7 +4,8 @@
  */
 
 import type { HubCitation, HubData, HubPerson, SettingsValues } from '@oaksjs/plugin';
-import { escapeHtml, formatDate } from './format.js';
+import { escapeHtml } from '@oaksjs/plugin/helpers';
+import { formatDate } from './format.js';
 import {
   buildLookups,
   collectCitations,
@@ -13,7 +14,7 @@ import {
   type HubLookups,
   type TimelineEvent,
 } from './hub-model.js';
-import { tr, type Strings } from './i18n.js';
+import { isPolishLocale, tr, type Strings } from './i18n.js';
 
 export interface RenderProfileOptions {
   hubData: HubData;
@@ -32,31 +33,37 @@ export const PERSON_INFO_CSS = `:root {
   --pi-subtle: var(--oaks-canvas, #f8fafc);
   --pi-surface-hover: var(--oaks-surface-hover, #f1f5f9);
   --pi-text: var(--oaks-text, #0f172a);
-  --pi-text-secondary: #334155;
+  --pi-text-secondary: color-mix(in srgb, var(--oaks-text, #0f172a) 78%, var(--oaks-text-muted, #64748b));
   --pi-text-muted: var(--oaks-text-muted, #64748b);
   --pi-border: var(--oaks-border, #e2e8f0);
   --pi-border-strong: var(--oaks-border-strong, #cbd5e1);
   --pi-accent: var(--oaks-accent, #2563eb);
   --pi-accent-soft: var(--oaks-accent-soft, #eff6ff);
   --pi-accent-text: var(--oaks-accent-text, #1d4ed8);
-  --pi-badge-bg: #f1f5f9;
-  --pi-badge-text: #334155;
+  --pi-badge-bg: var(--oaks-surface-hover, #f1f5f9);
+  --pi-badge-text: var(--pi-text-secondary);
 }
 [data-theme="dark"] {
   color-scheme: dark;
   --pi-bg: var(--oaks-bg, #0f172a);
-  --pi-subtle: #1e293b;
+  --pi-subtle: var(--oaks-surface, #1e293b);
   --pi-surface-hover: var(--oaks-surface-hover, #334155);
   --pi-text: var(--oaks-text, #f1f5f9);
-  --pi-text-secondary: #cbd5e1;
+  --pi-text-secondary: color-mix(in srgb, var(--oaks-text, #f1f5f9) 78%, var(--oaks-text-muted, #94a3b8));
   --pi-text-muted: var(--oaks-text-muted, #94a3b8);
   --pi-border: var(--oaks-border, #334155);
   --pi-border-strong: var(--oaks-border-strong, #475569);
   --pi-accent: var(--oaks-accent, #60a5fa);
   --pi-accent-soft: var(--oaks-accent-soft, rgba(96, 165, 250, 0.16));
   --pi-accent-text: var(--oaks-accent-text, #93c5fd);
-  --pi-badge-bg: #1e293b;
-  --pi-badge-text: #cbd5e1;
+  --pi-badge-bg: var(--oaks-surface, #1e293b);
+  --pi-badge-text: var(--pi-text-secondary);
+}
+body {
+  margin: 0;
+  background: var(--pi-bg);
+  color: var(--pi-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 #app {
   width: 100%;
@@ -64,7 +71,6 @@ export const PERSON_INFO_CSS = `:root {
   overflow-y: auto;
   background: var(--pi-bg);
   color: var(--pi-text);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .pi-empty {
   display: flex;
@@ -94,7 +100,11 @@ export const PERSON_INFO_CSS = `:root {
 }
 .pi-portraits {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+.pi-portraits:empty {
+  display: none;
 }
 .pi-portrait {
   width: 96px;
@@ -105,18 +115,20 @@ export const PERSON_INFO_CSS = `:root {
 }
 .pi-header-body {
   flex: 1;
-  min-width: 220px;
+  min-width: 0;
 }
 .pi-name {
   margin: 0;
   font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .pi-alt-name {
   font-size: 14px;
   color: var(--pi-text-muted);
   margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 .pi-meta-row {
   display: flex;
@@ -134,6 +146,7 @@ export const PERSON_INFO_CSS = `:root {
 }
 .pi-badge-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
 }
 .pi-set-root {
   border: 1px solid var(--pi-accent);
@@ -217,6 +230,7 @@ export const PERSON_INFO_CSS = `:root {
 }
 .pi-event-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   align-items: baseline;
@@ -224,6 +238,7 @@ export const PERSON_INFO_CSS = `:root {
 .pi-event-title {
   font-size: 14px;
   color: var(--pi-text);
+  overflow-wrap: anywhere;
 }
 .pi-event-date {
   font-size: 13px;
@@ -234,22 +249,25 @@ export const PERSON_INFO_CSS = `:root {
   font-size: 13px;
   color: var(--pi-text-muted);
   margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 .pi-event-desc {
   font-size: 13px;
   color: var(--pi-text-secondary);
   margin-top: 3px;
+  overflow-wrap: anywhere;
 }
 .pi-event-note {
   font-size: 12px;
   color: var(--pi-text-muted);
   font-style: italic;
   margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .pi-attr-list {
   margin: 0;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 14px;
   font-size: 13px;
 }
@@ -260,18 +278,21 @@ export const PERSON_INFO_CSS = `:root {
 .pi-attr-val {
   margin: 0;
   color: var(--pi-text);
+  overflow-wrap: anywhere;
 }
 .pi-note {
   margin: 0 0 8px;
   font-size: 13.5px;
   color: var(--pi-text-secondary);
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .pi-sources {
   margin: 0;
   padding-left: 18px;
   font-size: 13px;
   color: var(--pi-text-secondary);
+  overflow-wrap: anywhere;
 }
 .pi-sources li {
   margin-bottom: 6px;
@@ -290,20 +311,27 @@ export const PERSON_INFO_CSS = `:root {
   font-size: 13px;
   cursor: pointer;
   font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .ext-link-btn:hover {
   background: var(--pi-accent);
   color: #ffffff;
 }
+[data-theme="dark"] .pi-set-root:hover,
+[data-theme="dark"] .ext-link-btn:hover {
+  color: #0f172a;
+}
 .pi-print-link {
   font-size: 13px;
   color: var(--pi-accent-text);
+  overflow-wrap: anywhere;
 }
-.family-link:focus-visible,
-.pi-set-root:focus-visible,
-.ext-link-btn:focus-visible {
-  outline: 2px solid var(--pi-accent);
-  outline-offset: 1px;
+@media print {
+  .pi-event,
+  .pi-section {
+    break-inside: avoid;
+  }
 }
 `;
 
@@ -349,9 +377,10 @@ function renderEventsHtml(
             .map((r) => lookups.resolveNote(r)?.text)
             .filter((t): t is string => Boolean(t))
         : [];
+      const partnerName = familyPartner ? familyPartner.primaryName.full || s.unknownName : '';
       return `<div class="pi-event">
         <div class="pi-event-head">
-          <strong class="pi-event-title">${escapeHtml(tagLabel)}${familyPartner ? ` — ${escapeHtml(familyPartner.primaryName.full)}` : ''}</strong>
+          <strong class="pi-event-title">${escapeHtml(tagLabel)}${partnerName ? ` — ${escapeHtml(partnerName)}` : ''}</strong>
           ${dateStr ? `<span class="pi-event-date">${escapeHtml(dateStr)}</span>` : ''}
         </div>
         ${place ? `<div class="pi-event-place">${escapeHtml(place.name)}${escapeHtml(coordStr)}</div>` : ''}
@@ -399,7 +428,7 @@ function renderLinksSection(person: HubPerson, s: Strings, forPrint: boolean): s
         .map((lnk) =>
           forPrint
             ? `<span class="pi-print-link">${escapeHtml(lnk.label || lnk.url)}: ${escapeHtml(lnk.url)}</span>`
-            : `<button type="button" class="ext-link-btn" data-url="${escapeHtml(lnk.url)}">${escapeHtml(lnk.label || lnk.url)} ↗</button>`,
+            : `<button type="button" class="ext-link-btn" data-url="${escapeHtml(lnk.url)}" title="${escapeHtml(lnk.url)}">${escapeHtml(lnk.label || lnk.url)} <span aria-hidden="true">↗</span></button>`,
         )
         .join('')}
     </div>
@@ -437,14 +466,23 @@ export function renderProfileHtml({
           ? s.sexX
           : s.sexU;
 
+  const displayName = person.primaryName.full || s.unknownName;
   const portraitsHtml = person.mediaIds
-    .map((mid) => mediaUrls.get(mid))
-    .filter((u): u is string => Boolean(u))
+    .map((mid) => ({ mid, url: mediaUrls.get(mid) }))
+    .filter((item): item is { mid: string; url: string } => Boolean(item.url))
     .map(
-      (url) =>
-        `<img class="pi-portrait" src="${escapeHtml(url)}" alt="${escapeHtml(person.primaryName.full)}"/>`,
+      ({ mid, url }) =>
+        `<img class="pi-portrait" data-media-id="${escapeHtml(mid)}" src="${escapeHtml(url)}" alt="${escapeHtml(displayName)}"/>`,
     )
     .join('');
+
+  const portraitsContainerHtml = forPrint
+    ? portraitsHtml
+      ? `<div class="pi-portraits">${portraitsHtml}</div>`
+      : ''
+    : person.mediaIds.length > 0
+      ? `<div class="pi-portraits" data-person-id="${escapeHtml(person.id)}">${portraitsHtml}</div>`
+      : '';
 
   const eventsHtml = renderEventsHtml(events, lookups, locale, settings, s);
   const personNotes = Boolean(settings.showNotes ?? true)
@@ -464,9 +502,9 @@ export function renderProfileHtml({
 
   return `<article class="pi-article">
     <header class="pi-header">
-      ${portraitsHtml ? `<div class="pi-portraits">${portraitsHtml}</div>` : ''}
+      ${portraitsContainerHtml}
       <div class="pi-header-body">
-        <h1 class="pi-name">${escapeHtml(person.primaryName.full || s.unknownName)}</h1>
+        <h1 class="pi-name">${escapeHtml(displayName)}</h1>
         ${(person.alternateNames ?? [])
           .map((an) => {
             const typeLabel = an.type ? (s.altNameTypes[an.type.toLowerCase()] ?? an.type) : '';
@@ -528,4 +566,63 @@ export function renderProfileHtml({
     ${renderSourcesSection(citations, lookups, settings, s)}
     ${renderLinksSection(person, s, forPrint)}
   </article>`;
+}
+
+/**
+ * Patches portrait `<img>` elements in place when background media finishes loading,
+ * avoiding a full `#app.innerHTML` replacement that would wipe keyboard focus and scroll position.
+ */
+export function patchPortraits(
+  container: ParentNode,
+  person: HubPerson,
+  mediaUrls: ReadonlyMap<string, string>,
+  locale: string,
+): void {
+  const portraitsEl = container.querySelector<HTMLElement>('.pi-portraits');
+  if (!portraitsEl || portraitsEl.dataset.personId !== person.id) return;
+
+  const s = tr(locale);
+  const altText = person.primaryName.full || s.unknownName;
+  const existing = new Map<string, HTMLImageElement>();
+  for (const img of Array.from(portraitsEl.querySelectorAll<HTMLImageElement>('img.pi-portrait'))) {
+    const mid = img.dataset.mediaId;
+    if (mid) existing.set(mid, img);
+  }
+
+  let anchor: ChildNode | null = portraitsEl.firstChild;
+  for (const mid of person.mediaIds) {
+    const url = mediaUrls.get(mid);
+    if (!url) continue;
+    let img = existing.get(mid);
+    if (!img) {
+      img = portraitsEl.ownerDocument.createElement('img');
+      img.className = 'pi-portrait';
+      img.dataset.mediaId = mid;
+      img.src = url;
+      img.alt = altText;
+      portraitsEl.insertBefore(img, anchor);
+    } else {
+      if (img.getAttribute('src') !== url) img.src = url;
+      if (img.alt !== altText) img.alt = altText;
+      if (img !== anchor) {
+        portraitsEl.insertBefore(img, anchor);
+      } else {
+        anchor = anchor.nextSibling;
+        continue;
+      }
+    }
+    anchor = img.nextSibling;
+  }
+}
+
+/** Renders a standalone printable HTML document for the active person. */
+export function renderPrintDocument(options: Omit<RenderProfileOptions, 'forPrint'>): string {
+  const { hubData, activePersonId, locale } = options;
+  const body = renderProfileHtml({ ...options, forPrint: true });
+  const lang = isPolishLocale(locale) ? 'pl' : 'en';
+  const person = activePersonId ? hubData.people.find((p) => p.id === activePersonId) : undefined;
+  const personName = person?.primaryName.full?.trim();
+  const s = tr(locale);
+  const title = personName ? `${personName} — ${s.printTitle}` : s.printTitle;
+  return `<!DOCTYPE html><html lang="${lang}" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${PERSON_INFO_CSS}body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`;
 }

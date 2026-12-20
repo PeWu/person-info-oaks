@@ -8,7 +8,7 @@ Biographical profile page plugin for [OAKS v1](https://github.com/PeWu/oaks), mo
 
 Load this plugin in any OAKS v1 shell using its versioned manifest URL:
 
-- **v0.1.0 manifest:** https://pewu.github.io/person-info-oaks/v0.1.0/manifest.json
+- **v0.1.5 manifest:** https://pewu.github.io/person-info-oaks/v0.1.5/manifest.json
 
 ## Features
 
@@ -24,6 +24,7 @@ Load this plugin in any OAKS v1 shell using its versioned manifest URL:
 pnpm install
 pnpm dev          # Launch OAKS Dev Shell at http://127.0.0.1:4173/
 pnpm typecheck    # Strict TypeScript check
+pnpm test         # Run unit and DOM tests with Vitest
 pnpm build        # Bundle dist/plugin.js & emit assembled dist/manifest.json
 pnpm validate     # Validate dist/manifest.json schema, SHA-256 & 3 MB size budget
 ```

@@ -15,10 +15,23 @@ import {
   type SettingsValues,
   type ThemeMode,
 } from '@oaksjs/plugin';
-import { createRenderController } from '@oaksjs/plugin/helpers';
-import { escapeHtml } from './format.js';
-import { buildSettingsSchema, DEFAULT_SETTINGS, tr } from './i18n.js';
-import { PERSON_INFO_CSS, renderProfileHtml } from './render.js';
+import {
+  applyOaksTheme,
+  blobUrlToDataUrl,
+  createMediaCache,
+  createRenderController,
+  injectStyle,
+  isCancelledError,
+  type MediaCache,
+  type RenderToken,
+} from '@oaksjs/plugin/helpers';
+import { buildSettingsSchema, DEFAULT_SETTINGS } from './i18n.js';
+import {
+  patchPortraits,
+  PERSON_INFO_CSS,
+  renderPrintDocument,
+  renderProfileHtml,
+} from './render.js';
 
 // ---------------------------------------------------------------------------
 // Plugin Runtime State
@@ -30,10 +43,8 @@ let rootPersonId: string | null = null;
 let selectedPersonId: string | null = null;
 let settings: SettingsValues = { ...DEFAULT_SETTINGS };
 let hubData: HubData = { people: [], families: [] };
-/** Maps OAKS `mediaId` -> resolved portrait object URL (`maxWidth: 480`). */
-const mediaUrls = new Map<string, string>();
-/** Tracks already-attempted media IDs so missing portraits are not retried on every render. */
-const attemptedMediaIds = new Set<string>();
+let mediaCache: MediaCache | null = null;
+let destroyed = false;
 const renderCtrl = createRenderController();
 
 // ---------------------------------------------------------------------------
@@ -45,9 +56,23 @@ function activePersonId(): string | null {
   return selectedPersonId ?? rootPersonId;
 }
 
+/** Builds a snapshot map of already-cached portrait URLs for the given person. */
+function getCachedMediaUrls(personId: string | null): Map<string, string> {
+  const urls = new Map<string, string>();
+  if (!personId || !mediaCache) return urls;
+  const person = hubData.people.find((p) => p.id === personId);
+  if (!person) return urls;
+  for (const mid of person.mediaIds) {
+    const url = mediaCache.peek(mid);
+    if (url) urls.set(mid, url);
+  }
+  return urls;
+}
+
 /** Fetches the active person and their immediate family (`depth: 1`), cancelling stale requests. */
 async function loadAndMount(ctx: OaksPluginContext<'hub'>): Promise<void> {
   await renderCtrl.run(async (token) => {
+    if (destroyed) return;
     const pid = activePersonId();
     if (!pid) {
       hubData = { people: [], families: [] };
@@ -65,70 +90,64 @@ async function loadAndMount(ctx: OaksPluginContext<'hub'>): Promise<void> {
       },
       { signal: token.signal },
     );
-    if (!token.isCurrent()) return;
+    if (destroyed || !token.isCurrent()) return;
     hubData = res.data;
     mountView();
-    scheduleBackgroundMedia(ctx);
+    scheduleBackgroundMedia(pid, token);
   });
 }
 
-/** Fetches portrait media for the active person in the background and re-renders if any load. */
-function scheduleBackgroundMedia(ctx: OaksPluginContext<'hub'>) {
-  const pid = activePersonId();
-  if (!pid) return;
+/** Fetches portrait media in the background and patches portrait `<img>` nodes in place. */
+function scheduleBackgroundMedia(pid: string, token: RenderToken): void {
+  if (destroyed || !mediaCache) return;
   const target = hubData.people.find((p) => p.id === pid);
   if (!target) return;
-  const pending = target.mediaIds.filter(
-    (mid) => !mediaUrls.has(mid) && !attemptedMediaIds.has(mid),
-  );
+  const cache = mediaCache;
+  const pending = target.mediaIds.filter((mid) => cache.peek(mid) === undefined);
   if (pending.length === 0) return;
 
   void Promise.all(
     pending.map(async (mid) => {
-      attemptedMediaIds.add(mid);
       try {
-        const url = await ctx.getMediaObjectUrl(mid, { maxWidth: 480 });
-        mediaUrls.set(mid, url);
-        return true;
-      } catch {
+        const url = await cache.get(mid, { signal: token.signal });
+        return Boolean(url);
+      } catch (err) {
+        if (isCancelledError(err)) return false;
         return false;
       }
     }),
   ).then((results) => {
-    if (results.some(Boolean) && activePersonId() === pid) {
-      mountView();
+    if (destroyed || !token.isCurrent() || activePersonId() !== pid) return;
+    if (results.some(Boolean)) {
+      const app = document.getElementById('app');
+      if (app) {
+        patchPortraits(app, target, getCachedMediaUrls(pid), locale);
+      }
     }
   });
 }
 
 /** Applies the active light/dark theme to the document and ensures styles are injected. */
-function applyTheme(theme: ThemeMode) {
-  const mode: ThemeMode = theme === 'dark' ? 'dark' : 'light';
-  if (!document.getElementById('person-info-styles')) {
-    const style = document.createElement('style');
-    style.id = 'person-info-styles';
-    style.textContent = PERSON_INFO_CSS;
-    document.head.appendChild(style);
-  }
-  document.documentElement.dataset.theme = mode;
-  document.documentElement.style.colorScheme = mode;
+function applyTheme(theme: ThemeMode): void {
+  applyOaksTheme(theme);
+  injectStyle(PERSON_INFO_CSS, 'person-info-styles');
 }
 
 /** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
-function mountView() {
+function mountView(): void {
   const app = document.getElementById('app');
   if (!app) return;
+  const pid = activePersonId();
   app.innerHTML = renderProfileHtml({
     hubData,
-    mediaUrls,
-    activePersonId: activePersonId(),
+    mediaUrls: getCachedMediaUrls(pid),
+    activePersonId: pid,
     rootPersonId,
     locale,
     settings,
     forPrint: false,
   });
 
-  const pid = activePersonId();
   const rootBtn = app.querySelector<HTMLButtonElement>('#btn-set-root');
   if (rootBtn && pid) {
     rootBtn.onclick = () => ctxRef?.setRootPerson(pid);
@@ -160,12 +179,15 @@ function mountView() {
 createPlugin<'hub'>({
   /** Initializes plugin state from the host shell, fetches the initial profile, and renders it. */
   async onInit(init: InitPayload, ctx) {
+    destroyed = false;
     ctxRef = ctx;
+    mediaCache?.clear();
+    mediaCache = createMediaCache(ctx, { maxWidth: 480 });
     locale = init.locale;
     applyTheme(init.theme);
     rootPersonId = init.rootPersonId;
-    selectedPersonId = init.selectedPersonId ?? init.rootPersonId;
-    settings = { ...settings, ...init.settings };
+    selectedPersonId = init.selectedPersonId ?? null;
+    settings = { ...DEFAULT_SETTINGS, ...init.settings };
     await loadAndMount(ctx);
     return {
       settingsSchema: buildSettingsSchema(locale),
@@ -175,7 +197,6 @@ createPlugin<'hub'>({
   /** Refreshes the displayed profile when the host shell changes the root person. */
   async onRootPersonChange(personId, ctx) {
     rootPersonId = personId;
-    if (!selectedPersonId) selectedPersonId = personId;
     await loadAndMount(ctx);
   },
   /** Fetches and displays the newly selected person's biographical profile. */
@@ -198,34 +219,47 @@ createPlugin<'hub'>({
   onThemeChange(theme) {
     applyTheme(theme);
   },
-  /** Exports a clean printable HTML document for the currently displayed person. */
+  /** Exports a clean printable HTML document for the currently displayed person with inlined portraits. */
   async onExport(format) {
     if (format === 'print-html') {
       const pid = activePersonId();
-      const body = renderProfileHtml({
-        hubData,
-        mediaUrls,
-        activePersonId: pid,
-        rootPersonId,
-        locale,
-        settings,
-        forPrint: true,
-      });
-      const lang = locale.startsWith('pl') ? 'pl' : 'en';
       const person = pid ? hubData.people.find((p) => p.id === pid) : undefined;
-      const personName = person?.primaryName.full?.trim();
-      const s = tr(locale);
-      const title = personName ? `${personName} — ${s.printTitle}` : s.printTitle;
+      const exportMediaUrls = new Map<string, string>();
+      if (person && mediaCache) {
+        for (const mid of person.mediaIds) {
+          const rawUrl = mediaCache.peek(mid) ?? (await mediaCache.get(mid));
+          if (!rawUrl) continue;
+          if (rawUrl.startsWith('blob:')) {
+            try {
+              exportMediaUrls.set(mid, await blobUrlToDataUrl(rawUrl));
+            } catch {
+              // Skip portraits that cannot be converted to standalone data URLs
+            }
+          } else {
+            exportMediaUrls.set(mid, rawUrl);
+          }
+        }
+      }
       return {
         mimeType: 'text/html',
-        data: `<!DOCTYPE html><html lang="${lang}" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${PERSON_INFO_CSS}body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`,
+        data: renderPrintDocument({
+          hubData,
+          mediaUrls: exportMediaUrls,
+          activePersonId: pid,
+          rootPersonId,
+          locale,
+          settings,
+        }),
         filename: 'person-profile.html',
       };
     }
     throw new Error(`Unsupported export format: ${format}`);
   },
   onDestroy() {
+    destroyed = true;
     renderCtrl.cancel();
+    mediaCache?.clear();
+    mediaCache = null;
     ctxRef = null;
   },
 });
