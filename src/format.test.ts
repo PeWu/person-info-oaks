@@ -1,17 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, formatDate } from './format.js';
-
-describe('escapeHtml', () => {
-  it('escapes all HTML special characters including single quotes', () => {
-    expect(escapeHtml(`<script>alert("xss" & 'test')</script>`)).toBe(
-      '&lt;script&gt;alert(&quot;xss&quot; &amp; &#39;test&#39;)&lt;/script&gt;',
-    );
-  });
-
-  it('returns plain text unchanged', () => {
-    expect(escapeHtml('Jan Kowalski')).toBe('Jan Kowalski');
-  });
-});
+import { formatDate } from './format.js';
 
 describe('formatDate', () => {
   it('returns empty string for undefined date', () => {

@@ -23,12 +23,16 @@ function makePerson(id: string, full: string, overrides: Partial<HubPerson> = {}
 }
 
 describe('renderProfileHtml', () => {
-  it('uses N.N. fallback for unnamed person, unnamed family partner, and portrait alt', () => {
-    const person = makePerson('p1', '', {
+  it('uses N.N. fallback for unnamed or whitespace-only names, filters empty alternateNames, and uses h3 for family labels', () => {
+    const person = makePerson('p1', '   ', {
       spouseFamilyIds: ['f1'],
       mediaIds: ['m1'],
+      alternateNames: [
+        { full: '   ', type: 'aka' },
+        { full: '  Alias Name  ', type: 'aka' },
+      ],
     });
-    const partner = makePerson('p2', '');
+    const partner = makePerson('p2', '  ');
     const hubData: HubData = {
       people: [person, partner],
       families: [
@@ -59,6 +63,44 @@ describe('renderProfileHtml', () => {
     expect(container.querySelector('img.pi-portrait')?.getAttribute('alt')).toBe('N.N.');
     expect(container.querySelector('.pi-event-title')?.textContent).toBe('Marriage — N.N.');
     expect(container.querySelector('.family-link')?.textContent).toBe('N.N.');
+    expect(container.querySelectorAll('.pi-alt-name')).toHaveLength(1);
+    expect(container.querySelector('.pi-alt-name')?.textContent).toBe('Alias Name (aka)');
+    expect(container.querySelector('h3.pi-family-label')?.textContent).toBe('Spouses & partners');
+  });
+
+  it('distinguishes empty state (null activePersonId) from notFound state (missing person)', () => {
+    const emptyEn = renderProfileHtml({
+      hubData: { people: [], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: null,
+      rootPersonId: null,
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    expect(emptyEn).toContain('Select a person to view their biographical profile.');
+
+    const notFoundEn = renderProfileHtml({
+      hubData: { people: [], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: 'missing-id',
+      rootPersonId: 'missing-id',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    expect(notFoundEn).toContain('Person not found.');
+
+    const notFoundPl = renderProfileHtml({
+      hubData: { people: [], families: [] },
+      mediaUrls: new Map(),
+      activePersonId: 'missing-id',
+      rootPersonId: 'missing-id',
+      locale: 'pl',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    expect(notFoundPl).toContain('Nie znaleziono osoby.');
   });
 
   it('escapes untrusted HTML and single quotes across fields', () => {
@@ -189,11 +231,20 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
     expect(doc).toContain('break-inside: avoid');
   });
 
-  it('includes dark-mode hover contrast and narrow-pane overflow rules without duplicate focus-visible', () => {
+  it('includes dark-mode hover contrast, print pagination, and narrow-pane overflow rules without duplicate focus-visible', () => {
     expect(PERSON_INFO_CSS).toContain('[data-theme="dark"] .pi-set-root:hover');
     expect(PERSON_INFO_CSS).toContain('color: #0f172a;');
-    expect(PERSON_INFO_CSS).toContain('grid-template-columns: auto minmax(0, 1fr);');
+    expect(PERSON_INFO_CSS).toContain('grid-template-columns: minmax(0, auto) minmax(0, 1fr);');
     expect(PERSON_INFO_CSS).not.toContain('min-width: 220px');
     expect(PERSON_INFO_CSS.match(/focus-visible/g)?.length).toBe(3);
+
+    const printBlock = PERSON_INFO_CSS.slice(PERSON_INFO_CSS.indexOf('@media print'));
+    expect(printBlock).not.toContain('.pi-section {');
+    expect(printBlock).not.toContain('.pi-section,');
+    expect(printBlock).toContain('.pi-event');
+    expect(printBlock).toContain('.pi-family-group');
+    expect(printBlock).toContain('.pi-sources li');
+    expect(printBlock).toContain('.pi-section-title');
+    expect(printBlock).toContain('break-after: avoid');
   });
 });

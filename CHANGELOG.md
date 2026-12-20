@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.7] - 2026-12-20
+
+- Handle non-cancelled query errors inline with localized messaging, guard external link clicks, and avoid redundant fetches when root changes leave the active person unchanged
+- Adopt `@oaksjs/plugin@^0.1.5` (`mergeSettings`), prioritize `primaryMediaId` loading, parallelize `print-html` portrait conversion, and add Polish plugin README
+- Improve print pagination, narrow-pane text wrapping, missing-person vs empty state handling, name trimming, and heading semantics; add protocol lifecycle tests
+
 ## [0.1.6] - 2026-12-20
 
 - Inline `blob:` portraits into standalone `print-html` exports and migrate portrait caching to `createMediaCache` with `onDestroy()` cleanup
@@ -13,7 +19,8 @@
 
 ## [0.1.4] - 2026-12-19
 
-- Support light and dark themes via `onThemeChange` and `--oaks-*` CSS tokens while keeping printable HTML exports light.\n- Center the empty state and add `:focus-visible` outlines on interactive controls.
+- Support light and dark themes via `onThemeChange` and `--oaks-*` CSS tokens while keeping printable HTML exports light.
+- Center the empty state and add `:focus-visible` outlines on interactive controls.
 
 ## [0.1.3] - 2026-12-17
 

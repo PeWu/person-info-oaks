@@ -157,6 +157,9 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .pi-set-root:hover {
   background: var(--pi-accent);
@@ -192,7 +195,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   color: var(--pi-text-muted);
-  margin-bottom: 4px;
+  margin: 0 0 4px;
 }
 .pi-chip-row {
   display: flex;
@@ -208,6 +211,9 @@ body {
   font-size: 13px;
   cursor: pointer;
   font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .family-link:hover {
   background: var(--pi-surface-hover);
@@ -244,6 +250,8 @@ body {
   font-size: 13px;
   color: var(--pi-text-secondary);
   font-weight: 500;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 .pi-event-place {
   font-size: 13px;
@@ -267,13 +275,14 @@ body {
 .pi-attr-list {
   margin: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
   gap: 6px 14px;
   font-size: 13px;
 }
 .pi-attr-term {
   font-weight: 600;
   color: var(--pi-text-muted);
+  overflow-wrap: anywhere;
 }
 .pi-attr-val {
   margin: 0;
@@ -329,8 +338,12 @@ body {
 }
 @media print {
   .pi-event,
-  .pi-section {
+  .pi-family-group,
+  .pi-sources li {
     break-inside: avoid;
+  }
+  .pi-section-title {
+    break-after: avoid;
   }
 }
 `;
@@ -345,14 +358,14 @@ function renderFamilyGroup(
   if (members.length === 0) return '';
   const items = members
     .map((m) => {
-      const name = escapeHtml(m.primaryName.full || s.unknownName);
+      const name = escapeHtml(m.primaryName.full.trim() || s.unknownName);
       if (forPrint) {
         return `<span class="pi-print-chip">${name}</span>`;
       }
       return `<button type="button" class="family-link" data-person-id="${escapeHtml(m.id)}">${name}</button>`;
     })
     .join('');
-  return `<div class="pi-family-group"><div class="pi-family-label">${escapeHtml(title)}</div><div class="pi-chip-row">${items}</div></div>`;
+  return `<div class="pi-family-group"><h3 class="pi-family-label">${escapeHtml(title)}</h3><div class="pi-chip-row">${items}</div></div>`;
 }
 
 /** Renders chronological life and family event cards with localized dates, places, coordinates, and notes. */
@@ -377,7 +390,9 @@ function renderEventsHtml(
             .map((r) => lookups.resolveNote(r)?.text)
             .filter((t): t is string => Boolean(t))
         : [];
-      const partnerName = familyPartner ? familyPartner.primaryName.full || s.unknownName : '';
+      const partnerName = familyPartner
+        ? familyPartner.primaryName.full.trim() || s.unknownName
+        : '';
       return `<div class="pi-event">
         <div class="pi-event-head">
           <strong class="pi-event-title">${escapeHtml(tagLabel)}${partnerName ? ` — ${escapeHtml(partnerName)}` : ''}</strong>
@@ -446,11 +461,14 @@ export function renderProfileHtml({
   forPrint,
 }: RenderProfileOptions): string {
   const s = tr(locale);
+  if (!activePersonId) {
+    return `<div class="pi-empty">${escapeHtml(s.empty)}</div>`;
+  }
   const lookups = buildLookups(hubData);
-  const person = activePersonId ? lookups.peopleById.get(activePersonId) : undefined;
+  const person = lookups.peopleById.get(activePersonId);
 
   if (!person) {
-    return `<div class="pi-empty">${escapeHtml(s.empty)}</div>`;
+    return `<div class="pi-empty">${escapeHtml(s.notFound)}</div>`;
   }
 
   const family = collectImmediateFamily(person, lookups);
@@ -466,7 +484,7 @@ export function renderProfileHtml({
           ? s.sexX
           : s.sexU;
 
-  const displayName = person.primaryName.full || s.unknownName;
+  const displayName = person.primaryName.full.trim() || s.unknownName;
   const portraitsHtml = person.mediaIds
     .map((mid) => ({ mid, url: mediaUrls.get(mid) }))
     .filter((item): item is { mid: string; url: string } => Boolean(item.url))
@@ -506,6 +524,8 @@ export function renderProfileHtml({
       <div class="pi-header-body">
         <h1 class="pi-name">${escapeHtml(displayName)}</h1>
         ${(person.alternateNames ?? [])
+          .map((an) => ({ full: an.full.trim(), type: an.type }))
+          .filter((an) => an.full.length > 0)
           .map((an) => {
             const typeLabel = an.type ? (s.altNameTypes[an.type.toLowerCase()] ?? an.type) : '';
             return `<div class="pi-alt-name">${escapeHtml(an.full)}${typeLabel ? ` (${escapeHtml(typeLabel)})` : ''}</div>`;
@@ -582,7 +602,7 @@ export function patchPortraits(
   if (!portraitsEl || portraitsEl.dataset.personId !== person.id) return;
 
   const s = tr(locale);
-  const altText = person.primaryName.full || s.unknownName;
+  const altText = person.primaryName.full.trim() || s.unknownName;
   const existing = new Map<string, HTMLImageElement>();
   for (const img of Array.from(portraitsEl.querySelectorAll<HTMLImageElement>('img.pi-portrait'))) {
     const mid = img.dataset.mediaId;
@@ -613,6 +633,11 @@ export function patchPortraits(
     }
     anchor = img.nextSibling;
   }
+}
+
+/** Renders a centered localized error state when profile loading fails. */
+export function renderErrorHtml(locale: string): string {
+  return `<div class="pi-empty" role="alert">${escapeHtml(tr(locale).loadError)}</div>`;
 }
 
 /** Renders a standalone printable HTML document for the active person. */
