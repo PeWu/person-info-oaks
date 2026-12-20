@@ -1,0 +1,78 @@
+{
+  "id": "person-info-oaks",
+  "title": "Person Info Page",
+  "description": "Full-pane biographical profile with portraits, immediate family links, chronological life events, notes, source citations, and external links.",
+  "locales": {
+    "pl": {
+      "title": "Dane osoby",
+      "description": "Szczegółowy profil biograficzny: portrety, nawigacja po najbliższej rodzinie, chronologiczne wydarzenia, notatki, źródła i linki zewnętrzne."
+    }
+  },
+  "author": "Przemek Wiech",
+  "homepageUrl": "https://github.com/PeWu/person-info-oaks",
+  "protocolVersion": "1",
+  "networkAccess": [],
+  "supportedFormats": [
+    "hub"
+  ],
+  "capabilities": {
+    "queries": [
+      "getPeople"
+    ],
+    "requiresCompleteDataset": false
+  },
+  "version": "0.1.5",
+  "license": "Apache-2.0",
+  "repositoryUrl": "https://github.com/PeWu/person-info-oaks",
+  "readme": "Focused biographical dossier for a single person, inspired by Topola Viewer's details panel.\n\n### Highlights\n\n- **Complete biography:** Displays portraits, vital dates, places, occupations, notes, and source citations.\n- **Immediate family links:** Jump directly to parents, spouses, siblings, and children via clickable family links.\n- **Clean print layout:** Distraction-free reading layout with print support.\n- **Offline & private:** Runs 100% offline inside a private browser sandbox.",
+  "changelog": [
+    {
+      "version": "0.1.5",
+      "date": "2026-12-20",
+      "changes": [
+        "Cancel superseded profile fetches with `createRenderController()` and clean up in `onDestroy()`",
+        "Add visible `:focus-visible` outlines on profile action and navigation buttons"
+      ]
+    },
+    {
+      "version": "0.1.4",
+      "date": "2026-12-19",
+      "changes": [
+        "Support light and dark themes via `onThemeChange` and `--oaks-*` CSS tokens while keeping printable HTML exports light.\\n- Center the empty state and add `:focus-visible` outlines on interactive controls."
+      ]
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-12-17",
+      "changes": [
+        "Polish English and Polish UI copy, docs, and manifest"
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-16",
+      "changes": [
+        "Add Polish title and description to the plugin manifest",
+        "Update Polish re-root button label to \"Pokaż drzewo dla tej osoby\""
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-13",
+      "changes": [
+        "Load portrait media asynchronously in the background after initial profile render so switching visualizations is not blocked on portrait fetches"
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "changes": [
+        "Initial standalone OAKS v1 release with Hub data support, portrait display, and immediate family navigation",
+        "Chronological life events, attributes, notes, deduplicated source citations, validated external links, EN/PL localization, and printable HTML export"
+      ]
+    }
+  ],
+  "releaseDate": "2026-12-20",
+  "bundleUrl": "https://pewu.github.io/person-info-oaks/v0.1.5/plugin.js",
+  "sha256": "4a3417558c58d69b95d97b8add7cdceadd1f7be56c4a9ffa2f7bf03596dc3dd1"
+}
