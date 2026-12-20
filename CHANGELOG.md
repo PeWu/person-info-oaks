@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.5] - 2026-12-20
+
+- Cancel superseded profile fetches with `createRenderController()` and clean up in `onDestroy()`
+- Add visible `:focus-visible` outlines on profile action and navigation buttons
+
 ## [0.1.4] - 2026-12-19
 
 - Support light and dark themes via `onThemeChange` and `--oaks-*` CSS tokens while keeping printable HTML exports light.\n- Center the empty state and add `:focus-visible` outlines on interactive controls.

@@ -15,6 +15,7 @@ import {
   type SettingsValues,
   type ThemeMode,
 } from '@oaksjs/plugin';
+import { createRenderController } from '@oaksjs/plugin/helpers';
 import { escapeHtml } from './format.js';
 import { buildSettingsSchema, DEFAULT_SETTINGS, tr } from './i18n.js';
 import { PERSON_INFO_CSS, renderProfileHtml } from './render.js';
@@ -33,6 +34,7 @@ let hubData: HubData = { people: [], families: [] };
 const mediaUrls = new Map<string, string>();
 /** Tracks already-attempted media IDs so missing portraits are not retried on every render. */
 const attemptedMediaIds = new Set<string>();
+const renderCtrl = createRenderController();
 
 // ---------------------------------------------------------------------------
 // Data Loading & View Mounting
@@ -43,22 +45,31 @@ function activePersonId(): string | null {
   return selectedPersonId ?? rootPersonId;
 }
 
-/** Fetches the active person and their immediate family (`depth: 1`). */
-async function fetchPersonNeighborhood(ctx: OaksPluginContext<'hub'>) {
-  const pid = activePersonId();
-  if (!pid) {
-    hubData = { people: [], families: [] };
-    return;
-  }
-  const res = await ctx.getPeople({
-    ids: [pid],
-    depth: 1,
-    includeParents: true,
-    includeSpouses: true,
-    includeChildren: true,
-    includeSiblings: true,
+/** Fetches the active person and their immediate family (`depth: 1`), cancelling stale requests. */
+async function loadAndMount(ctx: OaksPluginContext<'hub'>): Promise<void> {
+  await renderCtrl.run(async (token) => {
+    const pid = activePersonId();
+    if (!pid) {
+      hubData = { people: [], families: [] };
+      mountView();
+      return;
+    }
+    const res = await ctx.getPeople(
+      {
+        ids: [pid],
+        depth: 1,
+        includeParents: true,
+        includeSpouses: true,
+        includeChildren: true,
+        includeSiblings: true,
+      },
+      { signal: token.signal },
+    );
+    if (!token.isCurrent()) return;
+    hubData = res.data;
+    mountView();
+    scheduleBackgroundMedia(ctx);
   });
-  hubData = res.data;
 }
 
 /** Fetches portrait media for the active person in the background and re-renders if any load. */
@@ -125,13 +136,11 @@ function mountView() {
 
   for (const btn of Array.from(app.querySelectorAll<HTMLButtonElement>('.family-link'))) {
     const targetId = btn.dataset.personId!;
-    btn.onclick = async () => {
+    btn.onclick = () => {
       selectedPersonId = targetId;
       ctxRef?.selectPerson(targetId);
       if (ctxRef) {
-        await fetchPersonNeighborhood(ctxRef);
-        mountView();
-        scheduleBackgroundMedia(ctxRef);
+        void loadAndMount(ctxRef);
       }
     };
   }
@@ -157,9 +166,7 @@ createPlugin<'hub'>({
     rootPersonId = init.rootPersonId;
     selectedPersonId = init.selectedPersonId ?? init.rootPersonId;
     settings = { ...settings, ...init.settings };
-    await fetchPersonNeighborhood(ctx);
-    mountView();
-    scheduleBackgroundMedia(ctx);
+    await loadAndMount(ctx);
     return {
       settingsSchema: buildSettingsSchema(locale),
       supportedExports: ['print-html'] satisfies ExportFormat[],
@@ -169,16 +176,12 @@ createPlugin<'hub'>({
   async onRootPersonChange(personId, ctx) {
     rootPersonId = personId;
     if (!selectedPersonId) selectedPersonId = personId;
-    await fetchPersonNeighborhood(ctx);
-    mountView();
-    scheduleBackgroundMedia(ctx);
+    await loadAndMount(ctx);
   },
   /** Fetches and displays the newly selected person's biographical profile. */
   async onSelectedPersonChange(personId, ctx) {
     selectedPersonId = personId;
-    await fetchPersonNeighborhood(ctx);
-    mountView();
-    scheduleBackgroundMedia(ctx);
+    await loadAndMount(ctx);
   },
   /** Applies updated display settings and re-renders the current profile. */
   onSettingsChange(next) {
@@ -220,5 +223,9 @@ createPlugin<'hub'>({
       };
     }
     throw new Error(`Unsupported export format: ${format}`);
+  },
+  onDestroy() {
+    renderCtrl.cancel();
+    ctxRef = null;
   },
 });

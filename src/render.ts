@@ -149,6 +149,12 @@ export const PERSON_INFO_CSS = `:root {
   background: var(--pi-accent);
   color: #ffffff;
 }
+.pi-set-root:focus-visible,
+.family-link:focus-visible,
+.ext-link-btn:focus-visible {
+  outline: 2px solid var(--pi-accent);
+  outline-offset: 1px;
+}
 .pi-section {
   margin-top: 20px;
   padding-top: 16px;
