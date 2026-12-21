@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.10] - 2026-12-21
+
+- Remove the place coordinates toggle from quick display settings to keep the toolbar concise
+
 ## [0.1.9] - 2026-12-21
 
 - Format event coordinates in a subtle compact style and hide raw decimals inline next to named places on narrow panes while keeping them in tooltips and print exports

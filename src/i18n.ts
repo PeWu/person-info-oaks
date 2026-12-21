@@ -33,7 +33,6 @@ export const I18N = {
     settingShowIds: 'Show record IDs',
     settingShowNotes: 'Show notes',
     settingShowSources: 'Show sources and citations',
-    settingShowCoordinates: 'Show place coordinates',
     altNameTypes: {
       maiden: 'maiden',
       birth: 'birth',
@@ -90,7 +89,6 @@ export const I18N = {
     settingShowIds: 'Pokaż identyfikatory rekordów',
     settingShowNotes: 'Pokaż notatki',
     settingShowSources: 'Pokaż źródła i cytowania',
-    settingShowCoordinates: 'Pokaż współrzędne miejsc',
     altNameTypes: {
       maiden: 'panieńskie',
       birth: 'rodowe',
@@ -135,12 +133,11 @@ export function tr(locale: string): Strings {
   return isPolishLocale(locale) ? I18N.pl : I18N.en;
 }
 
-/** Default display settings showing full biography, notes, sources, and coordinates. */
+/** Default display settings showing full biography, notes, and sources. */
 export const DEFAULT_SETTINGS: SettingsValues = {
   showIds: true,
   showSources: true,
   showNotes: true,
-  showCoordinates: true,
 };
 
 /** Builds the localized OAKS settings schema exposing profile display toggles. */
@@ -168,12 +165,6 @@ export function buildSettingsSchema(locale: string): SettingsSchema {
             key: 'showSources',
             type: 'boolean',
             label: s.settingShowSources,
-            default: true,
-          },
-          {
-            key: 'showCoordinates',
-            type: 'boolean',
-            label: s.settingShowCoordinates,
             default: true,
           },
         ],

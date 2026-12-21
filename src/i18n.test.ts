@@ -41,7 +41,7 @@ describe('i18n parity and locale handling', () => {
 });
 
 describe('buildSettingsSchema', () => {
-  it('exposes all 4 display settings matching DEFAULT_SETTINGS in EN and PL', () => {
+  it('exposes all 3 display settings matching DEFAULT_SETTINGS in EN and PL', () => {
     const enSchema = buildSettingsSchema('en');
     const plSchema = buildSettingsSchema('PL-pl');
 
