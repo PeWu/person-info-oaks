@@ -25,16 +25,17 @@ export interface RenderProfileOptions {
   locale: string;
   settings: SettingsValues;
   forPrint: boolean;
+  errorMessage?: string | null;
 }
 
 /** Theme-aware stylesheet using `--oaks-*` tokens with light/dark fallbacks. */
 export const PERSON_INFO_CSS = `:root {
   color-scheme: light;
   --pi-bg: var(--oaks-bg, #ffffff);
-  --pi-subtle: var(--oaks-canvas, #f8fafc);
+  --pi-subtle: var(--oaks-surface-solid, var(--oaks-canvas, #f8fafc));
   --pi-surface-hover: var(--oaks-surface-hover, #f1f5f9);
   --pi-text: var(--oaks-text, #0f172a);
-  --pi-text-secondary: color-mix(in srgb, var(--oaks-text, #0f172a) 78%, var(--oaks-text-muted, #64748b));
+  --pi-text-secondary: var(--oaks-text-secondary, #334155);
   --pi-text-muted: var(--oaks-text-muted, #64748b);
   --pi-border: var(--oaks-border, #e2e8f0);
   --pi-border-strong: var(--oaks-border-strong, #cbd5e1);
@@ -47,18 +48,22 @@ export const PERSON_INFO_CSS = `:root {
 [data-theme="dark"] {
   color-scheme: dark;
   --pi-bg: var(--oaks-bg, #0f172a);
-  --pi-subtle: var(--oaks-surface, #1e293b);
+  --pi-subtle: var(--oaks-surface-solid, var(--oaks-surface, #1e293b));
   --pi-surface-hover: var(--oaks-surface-hover, #334155);
   --pi-text: var(--oaks-text, #f1f5f9);
-  --pi-text-secondary: color-mix(in srgb, var(--oaks-text, #f1f5f9) 78%, var(--oaks-text-muted, #94a3b8));
+  --pi-text-secondary: var(--oaks-text-secondary, #cbd5e1);
   --pi-text-muted: var(--oaks-text-muted, #94a3b8);
   --pi-border: var(--oaks-border, #334155);
   --pi-border-strong: var(--oaks-border-strong, #475569);
   --pi-accent: var(--oaks-accent, #60a5fa);
   --pi-accent-soft: var(--oaks-accent-soft, rgba(96, 165, 250, 0.16));
   --pi-accent-text: var(--oaks-accent-text, #93c5fd);
-  --pi-badge-bg: var(--oaks-surface, #1e293b);
+  --pi-badge-bg: var(--oaks-surface-solid, var(--oaks-surface, #1e293b));
   --pi-badge-text: var(--pi-text-secondary);
+}
+html,
+body {
+  height: 100%;
 }
 body {
   margin: 0;
@@ -174,11 +179,10 @@ body {
 }
 .pi-section {
   margin-top: 20px;
+}
+.pi-section + .pi-section {
   padding-top: 16px;
   border-top: 1px solid var(--pi-border);
-}
-.pi-section-first {
-  margin-top: 20px;
 }
 .pi-section-title {
   font-size: 12px;
@@ -255,10 +259,21 @@ body {
   max-width: 100%;
 }
 .pi-event-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   font-size: 13px;
   color: var(--pi-text-muted);
   margin-top: 2px;
   overflow-wrap: anywhere;
+}
+.pi-event-coords {
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--pi-text-muted);
+  opacity: 0.8;
+  white-space: nowrap;
 }
 .pi-event-desc {
   font-size: 13px;
@@ -337,6 +352,9 @@ body {
   color: var(--pi-accent-text);
   overflow-wrap: anywhere;
 }
+@page {
+  margin: 14mm;
+}
 @media (max-width: 420px) {
   .pi-article {
     padding: 16px 16px 32px;
@@ -344,8 +362,21 @@ body {
   .pi-name {
     font-size: 22px;
   }
+  .pi-event-place--named .pi-event-coords {
+    display: none;
+  }
+  .pi-attr-list {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .pi-attr-val {
+    margin-bottom: 6px;
+  }
 }
 @media print {
+  .pi-event-place--named .pi-event-coords {
+    display: inline;
+  }
   .pi-event,
   .pi-family-group,
   .pi-sources li {
@@ -367,7 +398,7 @@ function renderFamilyGroup(
   if (members.length === 0) return '';
   const items = members
     .map((m) => {
-      const name = escapeHtml(m.primaryName.full.trim() || s.unknownName);
+      const name = escapeHtml(m.primaryName?.full?.trim() || s.unknownName);
       if (forPrint) {
         return `<span class="pi-print-chip">${name}</span>`;
       }
@@ -390,27 +421,34 @@ function renderEventsHtml(
       const tagLabel = event.label || s.tags[event.type] || event.type;
       const dateStr = formatDate(event.date, locale);
       const place = lookups.resolvePlace(event);
-      const coordStr =
+      const coordLabel =
         Boolean(settings.showCoordinates ?? true) && place?.coordinates
-          ? ` (${place.coordinates.lat.toFixed(4)}, ${place.coordinates.lng.toFixed(4)})`
+          ? `${place.coordinates.lat.toFixed(4)}, ${place.coordinates.lng.toFixed(4)}`
           : '';
       const placeName = place?.name?.trim() ?? '';
-      const placeText =
-        placeName || coordStr ? `${placeName}${placeName ? coordStr : coordStr.trim()}` : '';
+      let placeHtml = '';
+      if (placeName && coordLabel) {
+        const fullTitle = `${placeName} (${coordLabel})`;
+        placeHtml = `<div class="pi-event-place pi-event-place--named" title="${escapeHtml(fullTitle)}"><span class="pi-event-place-name">${escapeHtml(placeName)}</span><span class="pi-event-coords">${escapeHtml(coordLabel)}</span></div>`;
+      } else if (placeName) {
+        placeHtml = `<div class="pi-event-place"><span class="pi-event-place-name">${escapeHtml(placeName)}</span></div>`;
+      } else if (coordLabel) {
+        placeHtml = `<div class="pi-event-place"><span class="pi-event-coords">${escapeHtml(coordLabel)}</span></div>`;
+      }
       const evNotes = Boolean(settings.showNotes ?? true)
         ? (event.notes ?? [])
             .map((r) => lookups.resolveNote(r)?.text)
             .filter((t): t is string => Boolean(t))
         : [];
       const partnerName = familyPartner
-        ? familyPartner.primaryName.full.trim() || s.unknownName
+        ? familyPartner.primaryName?.full?.trim() || s.unknownName
         : '';
       return `<div class="pi-event">
         <div class="pi-event-head">
           <strong class="pi-event-title">${escapeHtml(tagLabel)}${partnerName ? ` — ${escapeHtml(partnerName)}` : ''}</strong>
           ${dateStr ? `<span class="pi-event-date">${escapeHtml(dateStr)}</span>` : ''}
         </div>
-        ${placeText ? `<div class="pi-event-place">${escapeHtml(placeText)}</div>` : ''}
+        ${placeHtml}
         ${event.description ? `<div class="pi-event-desc">${escapeHtml(event.description)}</div>` : ''}
         ${evNotes.map((n) => `<div class="pi-event-note">${escapeHtml(n)}</div>`).join('')}
       </div>`;
@@ -477,7 +515,11 @@ export function renderProfileHtml({
   locale,
   settings,
   forPrint,
+  errorMessage = null,
 }: RenderProfileOptions): string {
+  if (errorMessage) {
+    return `<div class="pi-empty" role="alert">${escapeHtml(errorMessage)}</div>`;
+  }
   const s = tr(locale);
   if (!activePersonId) {
     return `<div class="pi-empty">${escapeHtml(s.empty)}</div>`;
@@ -502,7 +544,7 @@ export function renderProfileHtml({
           ? s.sexX
           : s.sexU;
 
-  const displayName = person.primaryName.full.trim() || s.unknownName;
+  const displayName = person.primaryName?.full?.trim() || s.unknownName;
   const orderedMediaIds = getOrderedMediaIds(person);
   const portraitsHtml = orderedMediaIds
     .map((mid) => ({ mid, url: mediaUrls.get(mid) }))
@@ -543,7 +585,7 @@ export function renderProfileHtml({
       <div class="pi-header-body">
         <h1 class="pi-name">${escapeHtml(displayName)}</h1>
         ${(person.alternateNames ?? [])
-          .map((an) => ({ full: an.full.trim(), type: an.type }))
+          .map((an) => ({ full: an?.full?.trim() ?? '', type: an?.type }))
           .filter((an) => an.full.length > 0)
           .map((an) => {
             const typeLabel = an.type ? (s.altNameTypes[an.type.toLowerCase()] ?? an.type) : '';
@@ -560,7 +602,7 @@ export function renderProfileHtml({
 
     ${
       familyGroupsHtml
-        ? `<section class="pi-section-first">
+        ? `<section class="pi-section">
             <h2 class="pi-section-title">${escapeHtml(s.immediateFamily)}</h2>
             ${familyGroupsHtml}
           </section>`
@@ -621,7 +663,7 @@ export function patchPortraits(
   if (!portraitsEl || portraitsEl.dataset.personId !== person.id) return;
 
   const s = tr(locale);
-  const altText = person.primaryName.full.trim() || s.unknownName;
+  const altText = person.primaryName?.full?.trim() || s.unknownName;
   const existing = new Map<string, HTMLImageElement>();
   for (const img of Array.from(portraitsEl.querySelectorAll<HTMLImageElement>('img.pi-portrait'))) {
     const mid = img.dataset.mediaId;
@@ -665,7 +707,7 @@ export function renderPrintDocument(options: Omit<RenderProfileOptions, 'forPrin
   const body = renderProfileHtml({ ...options, forPrint: true });
   const lang = isPolishLocale(locale) ? 'pl' : 'en';
   const person = activePersonId ? hubData.people.find((p) => p.id === activePersonId) : undefined;
-  const personName = person?.primaryName.full?.trim();
+  const personName = person?.primaryName?.full?.trim();
   const s = tr(locale);
   const title = personName ? `${personName} — ${s.printTitle}` : s.printTitle;
   return `<!DOCTYPE html><html lang="${lang}" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${PERSON_INFO_CSS}body{margin:0;background:#fff;}</style></head><body>${body}</body></html>`;

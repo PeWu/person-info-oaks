@@ -252,15 +252,35 @@ describe('person-info-oaks protocol & lifecycle', () => {
     expect(mediaOrder).toEqual(['m2', 'm1', 'm3']);
   });
 
-  it('cleans up cleanly and clears #app on onDestroy without errors', async () => {
+  it('cleans up cleanly and clears #app and injected styles on onDestroy without errors', async () => {
     const { host, handle } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
     expect(app.innerHTML).not.toBe('');
+    expect(document.getElementById('person-info-styles')).not.toBeNull();
 
     handle.destroy();
     await host.flush();
     expect(app.innerHTML).toBe('');
+    expect(document.getElementById('person-info-styles')).toBeNull();
     expect(host.fatalErrors).toEqual([]);
+  });
+
+  it('exports the localized load error cleanly in print-html when profile loading failed', async () => {
+    const { host } = mountPlugin({
+      onGetPeople: () => {
+        throw {
+          code: 'INTERNAL_ERROR',
+          message: 'Backend failure',
+          retryable: false,
+        };
+      },
+    });
+    await host.init({ rootPersonId: 'p1', locale: 'pl', theme: 'light' });
+
+    const exported = await host.exportChart('print-html');
+    expect(exported.mimeType).toBe('text/html');
+    expect(String(exported.data)).toContain('Nie udało się załadować profilu osoby.');
+    expect(String(exported.data)).not.toContain('Nie znaleziono osoby.');
   });
 
   it('renders empty state without querying getPeople when rootPersonId is null', async () => {

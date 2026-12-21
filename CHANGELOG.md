@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.9] - 2026-12-21
+
+- Format event coordinates in a subtle compact style and hide raw decimals inline next to named places on narrow panes while keeping them in tooltips and print exports
+- Fix double divider below the header when a person has no immediate family, stack facts and attributes cleanly on narrow panes, and guard missing names safely with N.N.
+- Polish dark-mode surfaces, print page margins, portrait export concurrency, load-error export handling, lifecycle cleanup, and plugin documentation
+
 ## [0.1.8] - 2026-12-20
 
 - Adopt `@oaksjs/plugin@^0.1.6` and `@oaksjs/devtools@^0.3.2`, validate the built bundle in `pnpm validate`, and make `print-html` exports resilient to individual portrait fetch failures

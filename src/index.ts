@@ -7,7 +7,6 @@
  */
 
 import {
-  createPlugin,
   type ExportFormat,
   type HubData,
   type InitPayload,
@@ -18,6 +17,7 @@ import {
 } from '@oaksjs/plugin';
 import {
   applyOaksTheme,
+  autoMountPlugin,
   blobUrlToDataUrl,
   createMediaCache,
   createRenderController,
@@ -28,7 +28,7 @@ import {
   type RenderToken,
 } from '@oaksjs/plugin/helpers';
 import { getOrderedMediaIds } from './hub-model.js';
-import { buildSettingsSchema, DEFAULT_SETTINGS } from './i18n.js';
+import { buildSettingsSchema, DEFAULT_SETTINGS, tr } from './i18n.js';
 import {
   patchPortraits,
   PERSON_INFO_CSS,
@@ -224,6 +224,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Refreshes the displayed profile when the host shell changes the root person. */
     async onRootPersonChange(personId, ctx) {
+      if (destroyed) return;
       const prevActive = activePersonId();
       rootPersonId = personId;
       const nextActive = activePersonId();
@@ -239,6 +240,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Fetches and displays the newly selected person's biographical profile. */
     async onSelectedPersonChange(personId, ctx) {
+      if (destroyed) return;
       const prevActive = activePersonId();
       selectedPersonId = personId;
       const nextActive = activePersonId();
@@ -253,6 +255,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Applies updated display settings and re-renders the current profile. */
     onSettingsChange(next) {
+      if (destroyed) return;
       settings = mergeSettings(DEFAULT_SETTINGS, next);
       if (!hasLoadError) {
         mountView();
@@ -260,6 +263,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Updates the active locale, refreshes the settings schema, and re-renders localized labels. */
     onLocaleChange(nextLocale, ctx) {
+      if (destroyed) return;
       locale = nextLocale;
       ctx.setSettingsSchema(buildSettingsSchema(locale));
       if (hasLoadError) {
@@ -270,41 +274,48 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     /** Applies light/dark theme tokens when the host shell switches themes. */
     onThemeChange(theme) {
+      if (destroyed) return;
       applyTheme(theme);
     },
     /** Exports a clean printable HTML document for the currently displayed person with inlined portraits. */
     async onExport(format) {
+      if (destroyed) {
+        throw new Error('Plugin is destroyed');
+      }
       if (format === 'print-html') {
         const pid = activePersonId();
-        const person = pid ? hubData.people.find((p) => p.id === pid) : undefined;
+        const person = !hasLoadError && pid ? hubData.people.find((p) => p.id === pid) : undefined;
         const exportMediaUrls = new Map<string, string>();
         if (person && mediaCache) {
           const cache = mediaCache;
-          const entries = await Promise.all(
-            getOrderedMediaIds(person).map(async (mid): Promise<[string, string] | null> => {
+          const mediaIds = getOrderedMediaIds(person);
+          let nextIndex = 0;
+          const workerCount = Math.min(MEDIA_CONCURRENCY, mediaIds.length);
+          const runWorker = async (): Promise<void> => {
+            while (nextIndex < mediaIds.length) {
+              if (destroyed) return;
+              const mid = mediaIds[nextIndex++]!;
               let rawUrl = cache.peek(mid);
               if (rawUrl === undefined) {
                 try {
                   rawUrl = await cache.get(mid);
                 } catch {
-                  return null;
+                  continue;
                 }
               }
-              if (!rawUrl) return null;
+              if (!rawUrl || destroyed) continue;
               if (rawUrl.startsWith('blob:')) {
                 try {
-                  return [mid, await blobUrlToDataUrl(rawUrl)];
+                  exportMediaUrls.set(mid, await blobUrlToDataUrl(rawUrl));
                 } catch {
                   // Skip portraits that cannot be converted to standalone data URLs
-                  return null;
                 }
+              } else {
+                exportMediaUrls.set(mid, rawUrl);
               }
-              return [mid, rawUrl];
-            }),
-          );
-          for (const entry of entries) {
-            if (entry) exportMediaUrls.set(entry[0], entry[1]);
-          }
+            }
+          };
+          await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
         }
         return {
           mimeType: 'text/html',
@@ -315,6 +326,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
             rootPersonId,
             locale,
             settings,
+            errorMessage: hasLoadError ? tr(locale).loadError : null,
           }),
           filename: 'person-profile.html',
         };
@@ -330,6 +342,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       ctxRef = null;
       const app = document.getElementById('app');
       if (app) app.innerHTML = '';
+      document.getElementById('person-info-styles')?.remove();
     },
   };
 }
@@ -338,9 +351,4 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
 // OAKS v1 Plugin Lifecycle Registration
 // ---------------------------------------------------------------------------
 
-const isVitest =
-  typeof (globalThis as { __vitest_worker__?: unknown }).__vitest_worker__ !== 'undefined';
-
-if (!isVitest) {
-  createPlugin<'hub'>(createPersonInfoPluginCallbacks());
-}
+autoMountPlugin<'hub'>(createPersonInfoPluginCallbacks);

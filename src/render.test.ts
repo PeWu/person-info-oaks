@@ -300,9 +300,17 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
   it('includes dark-mode hover contrast, print pagination, and narrow-pane overflow rules without duplicate focus-visible', () => {
     expect(PERSON_INFO_CSS).toContain('[data-theme="dark"] .pi-set-root:hover');
     expect(PERSON_INFO_CSS).toContain('color: #0f172a;');
+    expect(PERSON_INFO_CSS).toContain('--oaks-surface-solid');
+    expect(PERSON_INFO_CSS).toContain('--oaks-text-secondary');
+    expect(PERSON_INFO_CSS).toContain('html,\nbody {\n  height: 100%;');
+    expect(PERSON_INFO_CSS).toContain('.pi-section + .pi-section');
+    expect(PERSON_INFO_CSS).not.toContain('.pi-section-first');
+    expect(PERSON_INFO_CSS).toContain('@page {\n  margin: 14mm;');
     expect(PERSON_INFO_CSS).toContain('grid-template-columns: minmax(0, auto) minmax(0, 1fr);');
+    expect(PERSON_INFO_CSS).toContain('grid-template-columns: 1fr;');
     expect(PERSON_INFO_CSS).toContain('flex: 1 1 min(200px, 100%);');
     expect(PERSON_INFO_CSS).toContain('@media (max-width: 420px)');
+    expect(PERSON_INFO_CSS).toContain('.pi-event-place--named .pi-event-coords');
     expect(PERSON_INFO_CSS).toContain('padding: 16px 16px 32px;');
     expect(PERSON_INFO_CSS).toContain('font-size: 22px;');
     expect(PERSON_INFO_CSS).not.toContain('min-width: 220px');
@@ -311,10 +319,85 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
     const printBlock = PERSON_INFO_CSS.slice(PERSON_INFO_CSS.indexOf('@media print'));
     expect(printBlock).not.toContain('.pi-section {');
     expect(printBlock).not.toContain('.pi-section,');
+    expect(printBlock).toContain('.pi-event-place--named .pi-event-coords');
     expect(printBlock).toContain('.pi-event');
     expect(printBlock).toContain('.pi-family-group');
     expect(printBlock).toContain('.pi-sources li');
     expect(printBlock).toContain('.pi-section-title');
     expect(printBlock).toContain('break-after: avoid');
+  });
+
+  it('guards missing primaryName safely and renders subtle event coordinates with tooltip', () => {
+    const malformedPerson = {
+      ...makePerson('p1', ''),
+      primaryName: undefined as unknown as HubPerson['primaryName'],
+      spouseFamilyIds: ['f1'],
+      events: [
+        {
+          id: 'e1',
+          type: 'BIRT',
+          place: { id: 'pl1', name: 'Kraków', coordinates: { lat: 50.0647, lng: 19.945 } },
+        },
+        {
+          id: 'e2',
+          type: 'DEAT',
+          place: { id: 'pl2', name: '   ', coordinates: { lat: 51.5, lng: -0.1 } },
+        },
+      ],
+    };
+    const malformedPartner = {
+      ...makePerson('p2', ''),
+      primaryName: undefined as unknown as HubPerson['primaryName'],
+    };
+    const hubData: HubData = {
+      people: [malformedPerson, malformedPartner],
+      families: [
+        {
+          id: 'f1',
+          partner1Id: 'p1',
+          partner2Id: 'p2',
+          childIds: [],
+          events: [{ id: 'marr', type: 'MARR', date: { year: 1920 } }],
+        },
+      ],
+    };
+
+    const html = renderProfileHtml({
+      hubData,
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+
+    expect(container.querySelector('.pi-name')?.textContent).toBe('N.N.');
+    expect(container.querySelector('.family-link')?.textContent).toBe('N.N.');
+    expect(container.querySelectorAll('section.pi-section').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector('.pi-section-first')).toBeNull();
+
+    const places = Array.from(container.querySelectorAll('.pi-event-place'));
+    expect(places).toHaveLength(2);
+    expect(places[0]?.classList.contains('pi-event-place--named')).toBe(true);
+    expect(places[0]?.getAttribute('title')).toBe('Kraków (50.0647, 19.9450)');
+    expect(places[0]?.querySelector('.pi-event-place-name')?.textContent).toBe('Kraków');
+    expect(places[0]?.querySelector('.pi-event-coords')?.textContent).toBe('50.0647, 19.9450');
+
+    expect(places[1]?.classList.contains('pi-event-place--named')).toBe(false);
+    expect(places[1]?.querySelector('.pi-event-coords')?.textContent).toBe('51.5000, -0.1000');
+
+    const printDoc = renderPrintDocument({
+      hubData,
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+    });
+    expect(printDoc).toContain('<title>Person profile</title>');
   });
 });
