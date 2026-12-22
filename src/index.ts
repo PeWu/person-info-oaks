@@ -23,6 +23,7 @@ import {
   createRenderController,
   injectStyle,
   isCancelledError,
+  isPartialSubgraph,
   mergeSettings,
   type MediaCache,
   type RenderToken,
@@ -55,10 +56,17 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
   let rootPersonId: string | null = null;
   let selectedPersonId: string | null = null;
   let settings: SettingsValues = { ...DEFAULT_SETTINGS };
-  let hubData: HubData = { people: [], families: [] };
+  // A null snapshot denotes a pending navigation, never a printable empty graph.
+  let profile: {
+    activePersonId: string | null;
+    hubData: HubData;
+    partial: boolean;
+    failed: boolean;
+  } | null = null;
+  let noticeDismissed = false;
+  let interrupted = false;
   let mediaCache: MediaCache | null = null;
   let destroyed = false;
-  let hasLoadError = false;
   let lastMountedPersonId: string | null = null;
   const renderCtrl = createRenderController();
 
@@ -71,7 +79,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
   function getCachedMediaUrls(personId: string | null): Map<string, string> {
     const urls = new Map<string, string>();
     if (!personId || !mediaCache) return urls;
-    const person = hubData.people.find((p) => p.id === personId);
+    const person = profile?.hubData.people.find((p) => p.id === personId);
     if (!person) return urls;
     for (const mid of getOrderedMediaIds(person)) {
       const url = mediaCache.peek(mid);
@@ -82,7 +90,6 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
 
   /** Renders a localized in-pane error message into `#app`. */
   function mountError(): void {
-    hasLoadError = true;
     lastMountedPersonId = null;
     const app = document.getElementById('app');
     if (!app) return;
@@ -92,7 +99,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
   /** Fetches portrait media in the background (prioritizing `primaryMediaId`) and patches portrait `<img>` nodes incrementally. */
   function scheduleBackgroundMedia(pid: string, token: RenderToken): void {
     if (destroyed || !mediaCache) return;
-    const target = hubData.people.find((p) => p.id === pid);
+    const target = profile?.hubData.people.find((p) => p.id === pid);
     if (!target) return;
     const cache = mediaCache;
     const pending = getOrderedMediaIds(target).filter((mid) => cache.peek(mid) === undefined);
@@ -126,14 +133,31 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
 
   /** Renders the profile HTML into `#app` and attaches click handlers for family, root, and external links. */
   function mountView(): void {
-    hasLoadError = false;
+    if (!profile) {
+      const app = document.getElementById('app');
+      if (app) {
+        app.textContent = interrupted ? tr(locale).loadError : tr(locale).loading;
+        if (interrupted && ctxRef) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.textContent = tr(locale).retry;
+          retry.onclick = () => {
+            if (ctxRef && !destroyed) startProfile(ctxRef);
+          };
+          app.append(retry);
+        }
+      }
+      return;
+    }
+    if (profile.failed) return mountError();
     const app = document.getElementById('app');
     if (!app) return;
-    const pid = activePersonId();
+    const pid = profile.activePersonId;
     const personChanged = pid !== lastMountedPersonId;
     lastMountedPersonId = pid;
     app.innerHTML = renderProfileHtml({
-      hubData,
+      hubData: profile.hubData,
+      partial: profile.partial && !noticeDismissed,
       mediaUrls: getCachedMediaUrls(pid),
       activePersonId: pid,
       rootPersonId,
@@ -141,6 +165,12 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       settings,
       forPrint: false,
     });
+    const close = app.querySelector<HTMLButtonElement>('.pi-scope button');
+    if (close)
+      close.onclick = () => {
+        noticeDismissed = true;
+        close.parentElement?.remove();
+      };
     if (personChanged) {
       app.scrollTop = 0;
     }
@@ -156,7 +186,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
         selectedPersonId = targetId;
         ctxRef?.selectPerson(targetId);
         if (ctxRef) {
-          void loadAndMount(ctxRef);
+          startProfile(ctxRef);
         }
       };
     }
@@ -171,11 +201,20 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
 
   /** Fetches the active person and their immediate family (`depth: 1`), cancelling stale requests. */
   async function loadAndMount(ctx: OaksPluginContext<'hub'>): Promise<void> {
+    profile = null;
+    interrupted = false;
+    noticeDismissed = false;
+    mountView();
     await renderCtrl.run(async (token) => {
       if (destroyed) return;
       const pid = activePersonId();
       if (!pid) {
-        hubData = { people: [], families: [] };
+        profile = {
+          activePersonId: pid,
+          hubData: { people: [], families: [] },
+          partial: false,
+          failed: false,
+        };
         mountView();
         return;
       }
@@ -192,15 +231,44 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
           { signal: token.signal },
         );
         if (destroyed || !token.isCurrent()) return;
-        hubData = res.data;
+        profile = {
+          activePersonId: pid,
+          hubData: res.data,
+          partial: isPartialSubgraph(res, ctx.init.sourceInfo),
+          failed: false,
+        };
         mountView();
         scheduleBackgroundMedia(pid, token);
       } catch (err) {
-        if (destroyed || !token.isCurrent() || isCancelledError(err)) return;
-        hubData = { people: [], families: [] };
+        if (destroyed || !token.isCurrent()) return;
+        if (isCancelledError(err)) {
+          interrupted = true;
+          mountView();
+          return;
+        }
+        profile = {
+          activePersonId: pid,
+          hubData: { people: [], families: [] },
+          partial: false,
+          failed: true,
+        };
         mountError();
       }
     });
+  }
+
+  let viewRevision = 0;
+  function startProfile(ctx: OaksPluginContext<'hub'>) {
+    const revision = ++viewRevision;
+    const app = document.getElementById('app');
+    app?.setAttribute('aria-busy', 'true');
+    void loadAndMount(ctx)
+      .catch(() => {
+        if (!destroyed && revision === viewRevision) mountError();
+      })
+      .finally(() => {
+        if (!destroyed && revision === viewRevision) app?.setAttribute('aria-busy', 'false');
+      });
   }
 
   return {
@@ -216,7 +284,7 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       rootPersonId = init.rootPersonId;
       selectedPersonId = init.selectedPersonId ?? null;
       settings = mergeSettings(DEFAULT_SETTINGS, init.settings);
-      await loadAndMount(ctx);
+      startProfile(ctx);
       return {
         settingsSchema: buildSettingsSchema(locale),
         supportedExports: ['print-html'] satisfies ExportFormat[],
@@ -231,12 +299,12 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       if (
         nextActive !== null &&
         nextActive === prevActive &&
-        hubData.people.some((p) => p.id === nextActive)
+        profile?.hubData.people.some((p) => p.id === nextActive)
       ) {
         mountView();
         return;
       }
-      await loadAndMount(ctx);
+      startProfile(ctx);
     },
     /** Fetches and displays the newly selected person's biographical profile. */
     async onSelectedPersonChange(personId, ctx) {
@@ -247,30 +315,24 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       if (
         nextActive !== null &&
         nextActive === prevActive &&
-        hubData.people.some((p) => p.id === nextActive)
+        profile?.hubData.people.some((p) => p.id === nextActive)
       ) {
         return;
       }
-      await loadAndMount(ctx);
+      startProfile(ctx);
     },
     /** Applies updated display settings and re-renders the current profile. */
     onSettingsChange(next) {
       if (destroyed) return;
       settings = mergeSettings(DEFAULT_SETTINGS, next);
-      if (!hasLoadError) {
-        mountView();
-      }
+      mountView();
     },
     /** Updates the active locale, refreshes the settings schema, and re-renders localized labels. */
     onLocaleChange(nextLocale, ctx) {
       if (destroyed) return;
       locale = nextLocale;
       ctx.setSettingsSchema(buildSettingsSchema(locale));
-      if (hasLoadError) {
-        mountError();
-      } else {
-        mountView();
-      }
+      mountView();
     },
     /** Applies light/dark theme tokens when the host shell switches themes. */
     onThemeChange(theme) {
@@ -278,13 +340,21 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
       applyTheme(theme);
     },
     /** Exports a clean printable HTML document for the currently displayed person with inlined portraits. */
-    async onExport(format) {
+    async onExport(format, _options, _ctx, signal) {
       if (destroyed) {
         throw new Error('Plugin is destroyed');
       }
       if (format === 'print-html') {
-        const pid = activePersonId();
-        const person = !hasLoadError && pid ? hubData.people.find((p) => p.id === pid) : undefined;
+        signal?.throwIfAborted();
+        if (!profile) throw new Error(interrupted ? tr(locale).loadError : tr(locale).loading);
+        const snapshot = {
+          ...profile,
+          rootPersonId,
+          locale,
+          settings,
+          errorMessage: profile.failed ? tr(locale).loadError : null,
+        };
+        const person = snapshot.hubData.people.find((p) => p.id === snapshot.activePersonId);
         const exportMediaUrls = new Map<string, string>();
         if (person && mediaCache) {
           const cache = mediaCache;
@@ -293,16 +363,18 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
           const workerCount = Math.min(MEDIA_CONCURRENCY, mediaIds.length);
           const runWorker = async (): Promise<void> => {
             while (nextIndex < mediaIds.length) {
+              signal?.throwIfAborted();
               if (destroyed) return;
               const mid = mediaIds[nextIndex++]!;
               let rawUrl = cache.peek(mid);
               if (rawUrl === undefined) {
                 try {
-                  rawUrl = await cache.get(mid);
+                  rawUrl = await cache.get(mid, { signal });
                 } catch {
                   continue;
                 }
               }
+              signal?.throwIfAborted();
               if (!rawUrl || destroyed) continue;
               if (rawUrl.startsWith('blob:')) {
                 try {
@@ -317,17 +389,11 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
           };
           await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
         }
+        signal?.throwIfAborted();
+        if (destroyed) throw new Error('Plugin is destroyed');
         return {
           mimeType: 'text/html',
-          data: renderPrintDocument({
-            hubData,
-            mediaUrls: exportMediaUrls,
-            activePersonId: pid,
-            rootPersonId,
-            locale,
-            settings,
-            errorMessage: hasLoadError ? tr(locale).loadError : null,
-          }),
+          data: renderPrintDocument({ ...snapshot, mediaUrls: exportMediaUrls }),
           filename: 'person-profile.html',
         };
       }
@@ -335,13 +401,17 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     },
     onDestroy() {
       destroyed = true;
+      profile = null;
       lastMountedPersonId = null;
       renderCtrl.cancel();
       mediaCache?.clear();
       mediaCache = null;
       ctxRef = null;
       const app = document.getElementById('app');
-      if (app) app.innerHTML = '';
+      if (app) {
+        app.innerHTML = '';
+        app.removeAttribute('aria-busy');
+      }
       document.getElementById('person-info-styles')?.remove();
     },
   };

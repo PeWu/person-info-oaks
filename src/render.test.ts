@@ -314,7 +314,8 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
     expect(PERSON_INFO_CSS).toContain('padding: 16px 16px 32px;');
     expect(PERSON_INFO_CSS).toContain('font-size: 22px;');
     expect(PERSON_INFO_CSS).not.toContain('min-width: 220px');
-    expect(PERSON_INFO_CSS.match(/focus-visible/g)?.length).toBe(3);
+    expect(PERSON_INFO_CSS).toContain('.pi-scope button:focus-visible');
+    expect(PERSON_INFO_CSS.match(/focus-visible/g)?.length).toBe(4);
 
     const printBlock = PERSON_INFO_CSS.slice(PERSON_INFO_CSS.indexOf('@media print'));
     expect(printBlock).not.toContain('.pi-section {');

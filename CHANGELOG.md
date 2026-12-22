@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.11] - 2026-12-22
+
+- Upgrade to @oaksjs/plugin 0.1.9 and @oaksjs/devtools 0.3.4, decouple init readiness, and handle current-query cancellation cleanly.
+- Keep printed profiles consistent during navigation and show when only part of the source was loaded.
+- Translate standard event labels while preserving custom names.
+
 ## [0.1.10] - 2026-12-21
 
 - Remove the place coordinates toggle from quick display settings to keep the toolbar concise

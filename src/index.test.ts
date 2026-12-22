@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { createPlugin, type HubData, type HubPerson, type OaksPluginHandle } from '@oaksjs/plugin';
 import { createMockPluginHost, type MockPluginHost } from '@oaksjs/devtools/test-harness';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as helpers from '@oaksjs/plugin/helpers';
 import { createPersonInfoPluginCallbacks } from './index.js';
+
+// Expose a configurable copy so the conversion can be deferred without changing SDK exports.
+vi.mock(import('@oaksjs/plugin/helpers'), async (original) => ({ ...(await original()) }));
 
 function makePerson(id: string, full: string, overrides: Partial<HubPerson> = {}): HubPerson {
   return {
@@ -70,9 +74,39 @@ describe('person-info-oaks protocol & lifecycle', () => {
     return { host, handle };
   }
 
+  it('reports readiness before data and lets a new selection cancel a pending lookup', async () => {
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { host } = mountPlugin({
+      onGetPeople: async ({ ids }) => {
+        if (ids[0] === 'p1') await barrier;
+        return { format: 'hub', complete: true, data: makeFamilyHubData() };
+      },
+    });
+    try {
+      const ready = await host.init({ rootPersonId: 'p1', selectedPersonId: 'p1' });
+      expect(ready.supportedExports).toContain('print-html');
+      expect(app.getAttribute('aria-busy')).toBe('true');
+      await expect(host.exportChart('print-html')).rejects.toThrow('still loading');
+      await host.setSelectedPerson('p2');
+      await vi.waitFor(() =>
+        expect(app.querySelector('.pi-name')?.textContent).toBe('William King'),
+      );
+      expect(host.cancelledRequestIds.length).toBeGreaterThan(0);
+    } finally {
+      release();
+    }
+    await host.setLocale('pl');
+    expect(app.querySelector('.pi-name')?.textContent).toBe('William King');
+    expect(host.fatalErrors).toEqual([]);
+  });
+
   it('initializes via onInit, fetches active person, and returns schema + print-html export', async () => {
     const { host } = mountPlugin();
     const ready = await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     expect(ready.supportedExports).toEqual(['print-html']);
     expect(ready.settingsSchema?.sections).toHaveLength(1);
@@ -85,10 +119,11 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('respects onSelectedPersonChange over onRootPersonChange and avoids redundant getPeople on root change', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
     expect(host.queries.filter((q) => q.method === 'getPeople')).toHaveLength(1);
 
     await host.setSelectedPerson('p2');
-    expect(app.querySelector('.pi-name')?.textContent).toBe('William King');
+    await vi.waitFor(() => expect(app.querySelector('.pi-name')?.textContent).toBe('William King'));
     expect(app.querySelector('#btn-set-root')).not.toBeNull();
     const queriesAfterSelect = host.queries.filter((q) => q.method === 'getPeople').length;
     expect(queriesAfterSelect).toBe(2);
@@ -121,39 +156,42 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     // Click external link button
     const extBtn = app.querySelector<HTMLButtonElement>('.ext-link-btn')!;
     expect(extBtn).not.toBeNull();
     extBtn.click();
-    await host.flush();
-    expect(host.queries.some((q) => q.method === 'openPersonLink')).toBe(true);
+    await vi.waitFor(() =>
+      expect(host.queries.some((q) => q.method === 'openPersonLink')).toBe(true),
+    );
 
     // Rejection from openPersonLink is caught cleanly
     rejectLink = true;
     extBtn.click();
-    await host.flush();
+    await vi.waitFor(() =>
+      expect(host.queries.filter((q) => q.method === 'openPersonLink')).toHaveLength(2),
+    );
     expect(host.fatalErrors).toEqual([]);
 
     // Click family link -> selects p2 and renders William King
     const familyBtn = app.querySelector<HTMLButtonElement>('.family-link')!;
     expect(familyBtn.dataset.personId).toBe('p2');
     familyBtn.click();
-    await host.flush();
+    await vi.waitFor(() => expect(app.querySelector('.pi-name')?.textContent).toBe('William King'));
     expect(host.selectedPeople).toContain('p2');
-    expect(app.querySelector('.pi-name')?.textContent).toBe('William King');
 
     // Click #btn-set-root -> requests root change to p2
     const rootBtn = app.querySelector<HTMLButtonElement>('#btn-set-root')!;
     expect(rootBtn).not.toBeNull();
     rootBtn.click();
-    await host.flush();
-    expect(host.rootRequests).toEqual(['p2']);
+    await vi.waitFor(() => expect(host.rootRequests).toEqual(['p2']));
   });
 
   it('resets omitted settings back to defaults on onSettingsChange', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
     expect(app.querySelector('.pi-badge-mono')).not.toBeNull();
 
     await host.setSettings({ showIds: false });
@@ -167,21 +205,154 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('pushes localized settingsSchema on onLocaleChange and applies theme on onThemeChange', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
     expect(document.documentElement.dataset.theme).toBe('light');
 
-    await host.setLocale('pl');
-    expect(host.settingsSchemas.length).toBeGreaterThanOrEqual(1);
-    const latestSchema = host.settingsSchemas[host.settingsSchemas.length - 1]!;
-    expect(latestSchema.sections[0]?.title).toBe('Wyświetlanie');
+    const translated = vi.waitFor(() => {
+      expect(
+        host.settingsSchemas.at(-1)?.sections[0]?.title,
+        'Polish settings schema from plugin',
+      ).toBe('Wyświetlanie');
+    });
+    await Promise.all([translated, host.setLocale('pl')]);
     expect(app.textContent).toContain('Najbliższa rodzina');
 
     await host.setTheme('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
+  it.each([false, true])(
+    'prints the original snapshot during navigation (next load fails: %s)',
+    async (fail) => {
+      let finishConversion!: (url: string) => void;
+      let finishLoad!: () => void;
+      const conversion = vi.spyOn(helpers, 'blobUrlToDataUrl').mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishConversion = resolve;
+          }),
+      );
+      const original = URL.createObjectURL;
+      URL.createObjectURL = () => 'blob:portrait';
+      try {
+        const { host } = mountPlugin({
+          onGetPeople: async ({ ids }) => {
+            if (ids[0] === 'p2') {
+              await new Promise<void>((resolve) => {
+                finishLoad = resolve;
+              });
+              if (fail) throw new Error('Source unavailable');
+              return {
+                format: 'hub',
+                complete: true,
+                data: { people: [makePerson('p2', 'Second Person')], families: [] },
+              };
+            }
+            return {
+              format: 'hub',
+              complete: true,
+              data: {
+                people: [
+                  makePerson('p1', 'First Person', {
+                    mediaIds: ['m'],
+                    notes: [{ id: 'n', text: 'Original note' }],
+                  }),
+                ],
+                families: [],
+              },
+            };
+          },
+          onGetMedia: () => ({ mimeType: 'image/png', data: new ArrayBuffer(4) }),
+        });
+        await host.init({ rootPersonId: 'p1', locale: 'en', settings: { showNotes: true } });
+        await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
+        const print = host.exportChart('print-html');
+        await vi.waitFor(() => expect(conversion).toHaveBeenCalled());
+        await host.setSelectedPerson('p2');
+        await vi.waitFor(() => expect(finishLoad).toBeTypeOf('function'));
+        await expect(host.exportChart('print-html')).rejects.toThrow('still loading');
+        await host.setLocale('pl');
+        await host.setSettings({ showNotes: false });
+        finishLoad();
+        await vi.waitFor(() =>
+          expect(app.textContent).toContain(fail ? 'Nie udało się' : 'Second Person'),
+        );
+        finishConversion('data:image/png;base64,AAAA');
+        const { data } = await print;
+        expect(data).toContain('First Person');
+        expect(data).toContain('Original note');
+        expect(data).toContain('Person profile');
+        expect(data).toContain('data:image/png;base64,AAAA');
+      } finally {
+        conversion.mockRestore();
+        URL.createObjectURL = original;
+      }
+    },
+  );
+
+  it.each([
+    [true, undefined, false],
+    [false, false, false],
+    [true, true, true],
+    [false, undefined, true],
+  ] as const)(
+    'shows bounded scope for eager=%s, truncated=%s',
+    async (isEager, truncated, partial) => {
+      const { host } = mountPlugin({
+        sourceInfo: { isEager },
+        onGetPeople: () => ({
+          format: 'hub',
+          complete: false,
+          scope: { truncated },
+          data: makeFamilyHubData(),
+        }),
+      });
+      await host.init({ rootPersonId: 'p1', locale: 'en' });
+      await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
+      expect(Boolean(app.querySelector('.pi-scope'))).toBe(partial);
+      app.querySelector<HTMLButtonElement>('.pi-scope button')?.click();
+      expect(app.querySelector('.pi-scope')).toBeNull();
+      expect(
+        String((await host.exportChart('print-html')).data).includes('only the data loaded'),
+      ).toBe(partial);
+      await host.setLocale('pl');
+      expect(app.querySelector('.pi-scope')).toBeNull();
+      await host.setSelectedPerson('p2');
+      await vi.waitFor(() =>
+        expect(app.querySelector('.pi-name')?.textContent).toBe('William King'),
+      );
+      expect(Boolean(app.querySelector('.pi-scope'))).toBe(partial);
+      expect(
+        String((await host.exportChart('print-html')).data).includes('tylko dane wczytane'),
+      ).toBe(partial);
+    },
+  );
+
+  it('translates only redundant event labels on screen and in print', async () => {
+    const person = makePerson('p1', 'Ada', {
+      events: [
+        { id: 'b', type: 'BIRT', label: 'Birth' },
+        { id: 'c', type: 'BAPM', label: 'Private baptism' },
+        { id: 'u', type: '_OTHER', label: 'Original label' },
+      ],
+    });
+    const { host } = mountPlugin({ defaultData: { people: [person], families: [] } });
+    await host.init({ rootPersonId: 'p1', locale: 'en' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
+    expect(app.textContent).toContain('Birth');
+    await host.setLocale('pl');
+    await vi.waitFor(() => expect(app.textContent).toContain('Urodzenie'));
+    for (const content of [app.textContent, (await host.exportChart('print-html')).data]) {
+      expect(content).toContain('Urodzenie');
+      expect(content).toContain('Private baptism');
+      expect(content).toContain('Original label');
+    }
+  });
+
   it('exports standalone print-html document via onExport', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'dark' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     const exported = await host.exportChart('print-html');
     expect(exported.mimeType).toBe('text/html');
@@ -203,6 +374,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     expect(host.fatalErrors).toEqual([]);
     expect(app.querySelector('[role="alert"]')).toBeNull();
@@ -219,6 +391,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     expect(host.fatalErrors).toEqual([]);
     expect(app.querySelector('[role="alert"]')?.textContent).toBe('Could not load person profile.');
@@ -246,7 +419,8 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
-    await host.flush(30);
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
+    await vi.waitFor(() => expect(mediaOrder).toHaveLength(3));
 
     expect(mediaOrder[0]).toBe('m2');
     expect(mediaOrder).toEqual(['m2', 'm1', 'm3']);
@@ -255,11 +429,11 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('cleans up cleanly and clears #app and injected styles on onDestroy without errors', async () => {
     const { host, handle } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
     expect(app.innerHTML).not.toBe('');
     expect(document.getElementById('person-info-styles')).not.toBeNull();
 
     handle.destroy();
-    await host.flush();
     expect(app.innerHTML).toBe('');
     expect(document.getElementById('person-info-styles')).toBeNull();
     expect(host.fatalErrors).toEqual([]);
@@ -276,6 +450,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'pl', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     const exported = await host.exportChart('print-html');
     expect(exported.mimeType).toBe('text/html');
@@ -286,6 +461,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('renders empty state without querying getPeople when rootPersonId is null', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: null, locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     expect(host.queries.filter((q) => q.method === 'getPeople')).toHaveLength(0);
     expect(app.querySelector('.pi-empty')?.textContent).toBe(
@@ -297,6 +473,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('rejects unsupported export formats', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     await expect(host.exportChart('svg' as never)).rejects.toThrow(
       'Unsupported export format: svg',
@@ -320,6 +497,7 @@ describe('person-info-oaks protocol & lifecycle', () => {
       },
     });
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
 
     const exported = await host.exportChart('print-html');
     expect(exported.mimeType).toBe('text/html');
@@ -330,15 +508,19 @@ describe('person-info-oaks protocol & lifecycle', () => {
   it('resets scrollTop when switching people and preserves it on settings/locale updates', async () => {
     const { host } = mountPlugin();
     await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
+    await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
     app.scrollTop = 180;
 
     await host.setSettings({ showIds: false });
+    await vi.waitFor(() => expect(app.querySelector('.pi-badge-mono')).toBeNull());
     expect(app.scrollTop).toBe(180);
 
     await host.setLocale('pl');
+    await vi.waitFor(() => expect(app.textContent).toContain('Najbliższa rodzina'));
     expect(app.scrollTop).toBe(180);
 
     await host.setSelectedPerson('p2');
+    await vi.waitFor(() => expect(app.querySelector('.pi-name')?.textContent).toBe('William King'));
     expect(app.scrollTop).toBe(0);
   });
 
@@ -374,27 +556,29 @@ describe('person-info-oaks protocol & lifecycle', () => {
       });
 
       await host.init({ rootPersonId: 'p1', locale: 'en', theme: 'light' });
-      await host.flush(20);
+      await vi.waitFor(() => expect(app.getAttribute('aria-busy')).toBe('false'));
+      await vi.waitFor(() => expect(resolvers.size).toBe(4));
       expect(maxConcurrent).toBe(4);
       expect(resolvers.has('m5')).toBe(true);
 
       // Resolving just m5 should patch it into the DOM immediately without waiting for others
       resolvers.get('m5')!();
       resolvers.delete('m5');
-      await host.flush(20);
+      await vi.waitFor(() => expect(app.querySelectorAll('img.pi-portrait')).toHaveLength(1));
       expect(
         Array.from(app.querySelectorAll<HTMLImageElement>('img.pi-portrait')).map(
           (img) => img.dataset.mediaId,
         ),
       ).toEqual(['m5']);
 
-      // Resolve all remaining fetches
-      while (resolvers.size > 0) {
-        const pending = Array.from(resolvers.entries());
-        resolvers.clear();
-        for (const [, done] of pending) done();
-        await host.flush(20);
-      }
+      // Each completed wave frees slots for the remaining media.
+      await vi.waitFor(() => expect(resolvers.size).toBe(4));
+      const pending = Array.from(resolvers.values());
+      resolvers.clear();
+      for (const done of pending) done();
+      await vi.waitFor(() => expect(resolvers.size).toBe(1));
+      for (const done of resolvers.values()) done();
+      await vi.waitFor(() => expect(app.querySelectorAll('img.pi-portrait')).toHaveLength(6));
 
       expect(maxConcurrent).toBe(4);
       expect(

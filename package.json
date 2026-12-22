@@ -1,6 +1,6 @@
 {
   "name": "person-info-oaks",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -18,10 +18,10 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@oaksjs/plugin": "^0.1.7"
+    "@oaksjs/plugin": "^0.1.9"
   },
   "devDependencies": {
-    "@oaksjs/devtools": "^0.3.3",
+    "@oaksjs/devtools": "^0.3.4",
     "jsdom": "^26.1.0",
     "prettier": "^3.5.3",
     "typescript": "^5.8.3",

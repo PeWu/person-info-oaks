@@ -15,7 +15,7 @@ import {
   type HubLookups,
   type TimelineEvent,
 } from './hub-model.js';
-import { isPolishLocale, tr, type Strings } from './i18n.js';
+import { I18N, isPolishLocale, tr, type Strings } from './i18n.js';
 
 export interface RenderProfileOptions {
   hubData: HubData;
@@ -25,6 +25,7 @@ export interface RenderProfileOptions {
   locale: string;
   settings: SettingsValues;
   forPrint: boolean;
+  partial?: boolean;
   errorMessage?: string | null;
 }
 
@@ -171,6 +172,9 @@ body {
   background: var(--pi-accent);
   color: #ffffff;
 }
+.pi-scope {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:var(--oaks-info-bg, var(--pi-subtle)); color:var(--oaks-info-fg, inherit);}
+.pi-scope button {background:transparent; color:inherit; border:0; cursor:pointer; font-size:18px;}
+.pi-scope button:focus-visible,
 .pi-set-root:focus-visible,
 .family-link:focus-visible,
 .ext-link-btn:focus-visible {
@@ -418,7 +422,11 @@ function renderEventsHtml(
 ): string {
   return events
     .map(({ event, familyPartner }) => {
-      const tagLabel = event.label || s.tags[event.type] || event.type;
+      // Gramps retains the English category as a label. Preserve authored labels.
+      const tagLabel =
+        event.label && event.label !== I18N.en.tags[event.type]
+          ? event.label
+          : s.tags[event.type] || event.type;
       const dateStr = formatDate(event.date, locale);
       const place = lookups.resolvePlace(event);
       const coordLabel =
@@ -515,6 +523,7 @@ export function renderProfileHtml({
   locale,
   settings,
   forPrint,
+  partial = false,
   errorMessage = null,
 }: RenderProfileOptions): string {
   if (errorMessage) {
@@ -524,11 +533,14 @@ export function renderProfileHtml({
   if (!activePersonId) {
     return `<div class="pi-empty">${escapeHtml(s.empty)}</div>`;
   }
+  const notice = partial
+    ? `<div class="pi-scope" role="status">${escapeHtml(s.partial)}${forPrint ? '' : `<button type="button" title="${escapeHtml(s.dismiss)}" aria-label="${escapeHtml(s.dismiss)}">×</button>`}</div>`
+    : '';
   const lookups = buildLookups(hubData);
   const person = lookups.peopleById.get(activePersonId);
 
   if (!person) {
-    return `<div class="pi-empty">${escapeHtml(s.notFound)}</div>`;
+    return `${notice}<div class="pi-empty">${escapeHtml(s.notFound)}</div>`;
   }
 
   const family = collectImmediateFamily(person, lookups);
@@ -579,7 +591,7 @@ export function renderProfileHtml({
     .filter(Boolean)
     .join('');
 
-  return `<article class="pi-article">
+  return `${notice}<article class="pi-article">
     <header class="pi-header">
       ${portraitsContainerHtml}
       <div class="pi-header-body">
