@@ -65,6 +65,7 @@ export const I18N = {
       EVEN: 'Event',
       FACT: 'Fact',
       RELI: 'Religion',
+      EXID: 'External ID',
     } as Record<string, string>,
   },
   pl: {
@@ -125,6 +126,7 @@ export const I18N = {
       EVEN: 'Wydarzenie',
       FACT: 'Fakt',
       RELI: 'Wyznanie',
+      EXID: 'Identyfikator zewnętrzny',
     } as Record<string, string>,
   },
 } as const;

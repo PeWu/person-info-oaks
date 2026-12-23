@@ -401,4 +401,36 @@ describe('renderPrintDocument & PERSON_INFO_CSS', () => {
     });
     expect(printDoc).toContain('<title>Person profile</title>');
   });
+
+  it('renders localized EXID attribute labels in EN and PL', () => {
+    const person = makePerson('p1', 'Maria Skłodowska', {
+      attributes: [{ type: 'EXID', value: 'urn:example:archive:98765' }],
+    });
+    const hubData: HubData = { people: [person], families: [] };
+
+    const en = document.createElement('div');
+    en.innerHTML = renderProfileHtml({
+      hubData,
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'en',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    expect(en.querySelector('.pi-attr-term')?.textContent).toBe('External ID');
+    expect(en.querySelector('.pi-attr-val')?.textContent).toBe('urn:example:archive:98765');
+
+    const pl = document.createElement('div');
+    pl.innerHTML = renderProfileHtml({
+      hubData,
+      mediaUrls: new Map(),
+      activePersonId: 'p1',
+      rootPersonId: 'p1',
+      locale: 'pl',
+      settings: DEFAULT_SETTINGS,
+      forPrint: false,
+    });
+    expect(pl.querySelector('.pi-attr-term')?.textContent).toBe('Identyfikator zewnętrzny');
+  });
 });

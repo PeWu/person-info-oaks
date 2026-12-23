@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.12] - 2026-12-23
+
+- Add localized EN/PL labels for GEDCOM `EXID` attributes (`External ID` / `Identyfikator zewnętrzny`).
+
 ## [0.1.11] - 2026-12-22
 
 - Upgrade to @oaksjs/plugin 0.1.9 and @oaksjs/devtools 0.3.4, decouple init readiness, and handle current-query cancellation cleanly.
