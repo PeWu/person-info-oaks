@@ -4,143 +4,85 @@
  */
 
 import type { SettingsSchema, SettingsValues } from '@oaksjs/plugin';
+import { bg } from './locales/bg.js';
+import { cs } from './locales/cs.js';
+import { de } from './locales/de.js';
+import { en } from './locales/en.js';
+import { es } from './locales/es.js';
+import { fi } from './locales/fi.js';
+import { fr } from './locales/fr.js';
+import { hu } from './locales/hu.js';
+import { it } from './locales/it.js';
+import { nl } from './locales/nl.js';
+import { pl } from './locales/pl.js';
+import { pt } from './locales/pt.js';
+import { ru } from './locales/ru.js';
+import { sv } from './locales/sv.js';
+import type { LocaleStrings, Strings } from './locales/types.js';
+import { uk } from './locales/uk.js';
 
-/** Localized UI labels and GEDCOM event/attribute tag translations (EN/PL). */
-export const I18N = {
-  en: {
-    immediateFamily: 'Immediate family',
-    parents: 'Parents',
-    spouses: 'Spouses & partners',
-    children: 'Children',
-    siblings: 'Siblings',
-    events: 'Life events',
-    attributes: 'Facts & attributes',
-    notes: 'Notes',
-    sources: 'Sources & citations',
-    links: 'External links',
-    idLabel: 'ID',
-    setRoot: 'Show chart for this person',
-    printTitle: 'Person profile',
-    empty: 'Select a person to view their biographical profile.',
-    notFound: 'Person not found.',
-    retry: 'Retry',
-    loading: 'The profile is still loading.',
-    partial: 'This profile shows only the data loaded from the source.',
-    dismiss: 'Dismiss notice',
-    loadError: 'Could not load person profile.',
-    unknownName: 'N.N.',
-    sexM: 'Male',
-    sexF: 'Female',
-    sexX: 'Non-binary',
-    sexU: 'Unknown sex',
-    settingsDisplay: 'Display',
-    settingShowIds: 'Show record IDs',
-    settingShowNotes: 'Show notes',
-    settingShowSources: 'Show sources and citations',
-    altNameTypes: {
-      maiden: 'maiden',
-      birth: 'birth',
-      married: 'married',
-      aka: 'aka',
-      immigrant: 'immigrant',
-    } as Record<string, string>,
-    tags: {
-      BIRT: 'Birth',
-      CHR: 'Christening',
-      BAPM: 'Baptism',
-      DEAT: 'Death',
-      BURI: 'Burial',
-      CREM: 'Cremation',
-      MARR: 'Marriage',
-      DIV: 'Divorce',
-      ENGA: 'Engagement',
-      OCCU: 'Occupation',
-      TITL: 'Title',
-      RESI: 'Residence',
-      EDUC: 'Education',
-      CENS: 'Census',
-      EMIG: 'Emigration',
-      IMMI: 'Immigration',
-      NATU: 'Naturalization',
-      EVEN: 'Event',
-      FACT: 'Fact',
-      RELI: 'Religion',
-      EXID: 'External ID',
-    } as Record<string, string>,
-  },
-  pl: {
-    immediateFamily: 'Najbliższa rodzina',
-    parents: 'Rodzice',
-    spouses: 'Małżonkowie i partnerzy',
-    children: 'Dzieci',
-    siblings: 'Rodzeństwo',
-    events: 'Wydarzenia życiowe',
-    attributes: 'Fakty i atrybuty',
-    notes: 'Notatki',
-    sources: 'Źródła i cytowania',
-    links: 'Linki zewnętrzne',
-    idLabel: 'ID',
-    setRoot: 'Ustaw jako osobę główną',
-    printTitle: 'Profil osoby',
-    empty: 'Wybierz osobę, aby zobaczyć jej szczegółowy profil.',
-    notFound: 'Nie znaleziono osoby.',
-    retry: 'Ponów próbę',
-    loading: 'Trwa ładowanie profilu.',
-    partial: 'Profil przedstawia tylko dane wczytane ze źródła.',
-    dismiss: 'Zamknij powiadomienie',
-    loadError: 'Nie udało się załadować profilu osoby.',
-    unknownName: 'N.N.',
-    sexM: 'Mężczyzna',
-    sexF: 'Kobieta',
-    sexX: 'Osoba niebinarna',
-    sexU: 'Płeć nieznana',
-    settingsDisplay: 'Wyświetlanie',
-    settingShowIds: 'Pokaż identyfikatory rekordów',
-    settingShowNotes: 'Pokaż notatki',
-    settingShowSources: 'Pokaż źródła i cytowania',
-    altNameTypes: {
-      maiden: 'panieńskie',
-      birth: 'rodowe',
-      married: 'po mężu',
-      aka: 'alias',
-      immigrant: 'imigracyjne',
-    } as Record<string, string>,
-    tags: {
-      BIRT: 'Urodzenie',
-      CHR: 'Chrzest',
-      BAPM: 'Chrzest',
-      DEAT: 'Śmierć',
-      BURI: 'Pogrzeb',
-      CREM: 'Kremacja',
-      MARR: 'Ślub',
-      DIV: 'Rozwód',
-      ENGA: 'Zaręczyny',
-      OCCU: 'Zawód',
-      TITL: 'Tytuł',
-      RESI: 'Zamieszkanie',
-      EDUC: 'Wykształcenie',
-      CENS: 'Spis ludności',
-      EMIG: 'Emigracja',
-      IMMI: 'Imigracja',
-      NATU: 'Naturalizacja',
-      EVEN: 'Wydarzenie',
-      FACT: 'Fakt',
-      RELI: 'Wyznanie',
-      EXID: 'Identyfikator zewnętrzny',
-    } as Record<string, string>,
-  },
-} as const;
+export type { AltNameType, GedcomTag, LocaleStrings, Strings } from './locales/types.js';
 
-export type Strings = (typeof I18N)[keyof typeof I18N];
+const LOCALES = {
+  bg,
+  cs,
+  de,
+  en,
+  es,
+  fi,
+  fr,
+  hu,
+  it,
+  nl,
+  pl,
+  pt,
+  ru,
+  sv,
+  uk,
+} as const satisfies Record<string, LocaleStrings>;
 
-/** Returns `true` when the BCP-47 locale tag selects Polish (case-insensitive). */
-export function isPolishLocale(locale: string): boolean {
-  return locale.toLowerCase().startsWith('pl');
+export type SupportedLocale = keyof typeof LOCALES;
+
+/** Ordered list of all 15 supported primary locale codes. */
+export const SUPPORTED_LOCALES: readonly SupportedLocale[] = [
+  'bg',
+  'cs',
+  'de',
+  'en',
+  'es',
+  'fi',
+  'fr',
+  'hu',
+  'it',
+  'nl',
+  'pl',
+  'pt',
+  'ru',
+  'sv',
+  'uk',
+];
+
+/** Localized UI labels and GEDCOM event/attribute tag translations across all supported locales. */
+export const I18N: Readonly<Record<SupportedLocale, Strings>> = LOCALES;
+
+/**
+ * Resolves a BCP-47 or POSIX locale tag to its supported primary language subtag,
+ * falling back to `'en'` when missing or unsupported.
+ */
+export function resolveLocale(locale: string | undefined): SupportedLocale {
+  const primary = locale
+    ?.trim()
+    .split(/[-_.@]/)[0]
+    ?.toLowerCase();
+  if (primary && Object.prototype.hasOwnProperty.call(LOCALES, primary)) {
+    return primary as SupportedLocale;
+  }
+  return 'en';
 }
 
-/** Returns localized UI strings for the given BCP-47 locale tag. */
-export function tr(locale: string): Strings {
-  return isPolishLocale(locale) ? I18N.pl : I18N.en;
+/** Returns localized UI strings for the given locale tag, falling back to English. */
+export function tr(locale: string | undefined): Strings {
+  return I18N[resolveLocale(locale)];
 }
 
 /** Default display settings showing full biography, notes, and sources. */
@@ -151,7 +93,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
 };
 
 /** Builds the localized OAKS settings schema exposing profile display toggles. */
-export function buildSettingsSchema(locale: string): SettingsSchema {
+export function buildSettingsSchema(locale: string | undefined): SettingsSchema {
   const s = tr(locale);
   return {
     sections: [

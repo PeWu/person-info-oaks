@@ -15,7 +15,7 @@ import {
   type HubLookups,
   type TimelineEvent,
 } from './hub-model.js';
-import { I18N, isPolishLocale, tr, type Strings } from './i18n.js';
+import { I18N, resolveLocale, tr, type Strings } from './i18n.js';
 
 export interface RenderProfileOptions {
   hubData: HubData;
@@ -717,7 +717,7 @@ export function renderErrorHtml(locale: string): string {
 export function renderPrintDocument(options: Omit<RenderProfileOptions, 'forPrint'>): string {
   const { hubData, activePersonId, locale } = options;
   const body = renderProfileHtml({ ...options, forPrint: true });
-  const lang = isPolishLocale(locale) ? 'pl' : 'en';
+  const lang = resolveLocale(locale);
   const person = activePersonId ? hubData.people.find((p) => p.id === activePersonId) : undefined;
   const personName = person?.primaryName?.full?.trim();
   const s = tr(locale);

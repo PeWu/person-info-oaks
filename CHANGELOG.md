@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.13] - 2026-12-27
+
+- Add 13 new translations (Bulgarian, Czech, German, Spanish, Finnish, French, Hungarian, Italian, Dutch, Portuguese, Russian, Swedish, and Ukrainian) for the interface, print export, and plugin descriptions.
+- Resolve regional locale tags by language with English fallback, and refine plugin description wording.
+
 ## [0.1.12] - 2026-12-23
 
 - Add localized EN/PL labels for GEDCOM `EXID` attributes (`External ID` / `Identyfikator zewnętrzny`).
