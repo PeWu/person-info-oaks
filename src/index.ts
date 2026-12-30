@@ -136,16 +136,24 @@ export function createPersonInfoPluginCallbacks(): OaksPluginCallbacks<'hub'> {
     if (!profile) {
       const app = document.getElementById('app');
       if (app) {
-        app.textContent = interrupted ? tr(locale).loadError : tr(locale).loading;
+        const box = document.createElement('div');
+        box.className = 'pi-empty';
+        box.setAttribute('role', 'status');
+        if (!interrupted) box.setAttribute('aria-busy', 'true');
+        const msg = document.createElement('span');
+        msg.textContent = interrupted ? tr(locale).loadError : tr(locale).loading;
+        box.append(msg);
         if (interrupted && ctxRef) {
           const retry = document.createElement('button');
           retry.type = 'button';
+          retry.className = 'pi-set-root';
           retry.textContent = tr(locale).retry;
           retry.onclick = () => {
             if (ctxRef && !destroyed) startProfile(ctxRef);
           };
-          app.append(retry);
+          box.append(retry);
         }
+        app.replaceChildren(box);
       }
       return;
     }

@@ -81,8 +81,10 @@ body {
 }
 .pi-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   min-height: 100%;
   padding: 24px;
   text-align: center;
@@ -172,7 +174,7 @@ body {
   background: var(--pi-accent);
   color: #ffffff;
 }
-.pi-scope {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:var(--oaks-info-bg, var(--pi-subtle)); color:var(--oaks-info-fg, inherit);}
+.pi-scope {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:var(--oaks-info-bg, var(--pi-subtle)); color:var(--oaks-info-text, inherit);}
 .pi-scope button {background:transparent; color:inherit; border:0; cursor:pointer; font-size:18px;}
 .pi-scope button:focus-visible,
 .pi-set-root:focus-visible,
